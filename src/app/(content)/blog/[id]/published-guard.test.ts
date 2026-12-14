@@ -136,3 +136,28 @@ describe('/blog/[id]: 발행된 글', () => {
     await expect(OpengraphImage(props())).resolves.toBeTruthy();
   });
 });
+
+describe('/blog/[id]: 제목이 비어 있는 글', () => {
+  /** Notion 에서 제목을 지우면 title 배열이 빈 채로 온다. */
+  const emptyTitlePage = () => {
+    const base = page(true);
+    return {
+      ...base,
+      properties: {
+        ...base.properties,
+        이름: { type: 'title', title: [] },
+      },
+    };
+  };
+
+  it('상세 페이지가 터지지 않고 대체 제목으로 렌더된다', async () => {
+    retrieve.mockResolvedValue(emptyTitlePage());
+    await expect(PostPage(props())).resolves.toBeTruthy();
+  });
+
+  it('generateMetadata 도 대체 제목을 쓴다', async () => {
+    retrieve.mockResolvedValue(emptyTitlePage());
+    const metadata = await generateMetadata(props());
+    expect(metadata.openGraph?.title).toContain('제목 없음');
+  });
+});

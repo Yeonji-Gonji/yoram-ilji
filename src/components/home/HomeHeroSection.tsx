@@ -16,9 +16,10 @@ export default function HomeHeroSection() {
           </p>
 
           <h1 className="animate-hero-fade-up hero-delay-1 mt-4 text-4xl font-semibold leading-tight text-dark-900 motion-reduce:animate-none md:text-5xl lg:text-6xl dark:text-light-100">
-            디자인에서 출발한
+            {/* <br /> 앞의 공백은 글만 뽑아 읽는 수집기에서 단어가 붙지 않게 하려는 것이다. */}
+            디자인에서 출발한{' '}
             <br />
-            프론트엔드 개발 기록,
+            프론트엔드 개발 기록,{' '}
             <br />
             <span className="text-point">요람일지</span>
           </h1>

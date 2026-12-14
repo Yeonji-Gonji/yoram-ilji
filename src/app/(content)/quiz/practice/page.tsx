@@ -4,6 +4,8 @@ import { PracticeRunner } from '@/components/quiz/PracticeRunner';
 
 export const metadata: Metadata = {
   title: '유형별 연습 | 정보처리기사 실기 CBT',
+  // 루트 layout 의 canonical('/') 상속을 막는다.
+  alternates: { canonical: '/quiz/practice' },
   robots: { index: false, follow: false },
 };
 
