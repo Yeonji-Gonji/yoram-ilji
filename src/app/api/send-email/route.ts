@@ -1,6 +1,10 @@
 import { appConfig } from '@/lib/config';
 import {
+  consumeContactRateLimit,
+  contactRateLimitKey,
   escapeHtml,
+  isAllowedContactOrigin,
+  isHoneypotFilled,
   toMailtoHref,
   validateContactInput,
 } from '@/lib/contact-email';
@@ -16,10 +20,48 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+/** 보낸 쪽에서 성공과 구분할 수 없어야 하는 응답(정상 발송·허니팟 차단 공통). */
+const acceptedResponse = () =>
+  NextResponse.json(
+    { message: '이메일이 성공적으로 전송되었습니다.' },
+    { status: 200 },
+  );
+
 export async function POST(request: NextRequest) {
   try {
+    // 다른 사이트에 올린 폼에서 넘어오는 POST 를 막는다.
+    const allowedOrigin = isAllowedContactOrigin({
+      origin: request.headers.get('origin'),
+      requestOrigin: request.nextUrl.origin,
+      isProduction: process.env.NODE_ENV === 'production',
+    });
+    if (!allowedOrigin) {
+      return NextResponse.json(
+        { error: '허용되지 않은 요청입니다.' },
+        { status: 403 },
+      );
+    }
+
+    // 같은 IP 가 10분에 5번까지. 본문을 읽기 전에 센다.
+    const limit = consumeContactRateLimit(contactRateLimitKey(request.headers));
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: '요청이 너무 잦습니다. 잠시 후 다시 시도해주세요.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(limit.retryAfterSeconds) },
+        },
+      );
+    }
+
     // JSON 이 아닌 본문은 null 로 받아 검증에서 400 으로 거절한다.
     const body: unknown = await request.json().catch(() => null);
+
+    // 화면에 보이지 않는 칸이 채워졌으면 자동 제출이다.
+    // 막혔다는 사실을 알리지 않도록 발송만 건너뛰고 성공과 같은 응답을 준다.
+    if (isHoneypotFilled(body)) {
+      return acceptedResponse();
+    }
 
     // 필수·타입·길이·이메일 형식 검증
     const validation = validateContactInput(body);
@@ -140,10 +182,7 @@ export async function POST(request: NextRequest) {
       `,
     });
 
-    return NextResponse.json(
-      { message: '이메일이 성공적으로 전송되었습니다.' },
-      { status: 200 },
-    );
+    return acceptedResponse();
   } catch (error) {
     console.error('Email send error:', error);
     return NextResponse.json(
