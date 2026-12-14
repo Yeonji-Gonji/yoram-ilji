@@ -18,11 +18,13 @@ function escapeXml(value: string): string {
 function toItemXml(post: NotionPage): string {
   const title = getNotionBlogTitle(post);
   const category = post.properties.카테고리?.select?.name;
-  const description = `${category ? `[${category}] ` : ''}${title} - ${siteConfig.description}`;
   const url = `${siteConfig.url}/blog/${post.id}`;
   const dateStr =
     post.properties.날짜?.date?.start ?? post.properties.생성일.created_time;
   const pubDate = new Date(dateStr).toUTCString();
+  // 사이트 설명을 항목마다 되풀이하면 리더에서 전부 같은 글로 보인다.
+  // 분류는 category 요소가 따로 나르므로 설명에는 글 제목만 싣는다.
+  const description = title;
 
   return [
     '    <item>',
@@ -30,6 +32,7 @@ function toItemXml(post: NotionPage): string {
     `      <link>${escapeXml(url)}</link>`,
     `      <guid isPermaLink="true">${escapeXml(url)}</guid>`,
     `      <pubDate>${pubDate}</pubDate>`,
+    ...(category ? [`      <category>${escapeXml(category)}</category>`] : []),
     `      <description>${escapeXml(description)}</description>`,
     '    </item>',
   ].join('\n');
@@ -65,6 +68,7 @@ export async function GET() {
   return new Response(xml, {
     headers: {
       'Content-Type': 'application/rss+xml; charset=utf-8',
+      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
     },
   });
 }

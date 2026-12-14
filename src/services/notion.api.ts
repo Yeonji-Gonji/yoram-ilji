@@ -14,22 +14,73 @@ import { cache } from 'react';
 
 const dataSourceId = appConfig.notion.blogDataSourceId;
 
+/** Notion 쿼리 1회가 돌려주는 최대 건수(API 상한). */
+const QUERY_PAGE_SIZE = 100;
+
+/**
+ * 커서 순회 안전 상한. 100건씩 50회면 5,000건이라 현재 글 수(100건대)에 여유가 크고,
+ * 응답이 잘못돼 커서가 끝나지 않을 때 무한 루프만 막는다.
+ */
+const MAX_QUERY_PAGES = 50;
+
+type DataSourceQueryParams = Parameters<typeof notion.dataSources.query>[0];
+type DataSourceQueryResponse = Awaited<
+  ReturnType<typeof notion.dataSources.query>
+>;
+
+/**
+ * `has_more`·`next_cursor` 를 따라가며 모든 페이지를 모아 한 응답으로 합친다.
+ * 1회 조회는 100건까지만 돌려주므로, 합치지 않으면 101번째 글부터 사라진다.
+ */
+const queryAllDataSourcePages = async (
+  params: Omit<DataSourceQueryParams, 'start_cursor' | 'page_size'>,
+): Promise<DataSourceQueryResponse> => {
+  const results: DataSourceQueryResponse['results'] = [];
+  let response: DataSourceQueryResponse;
+  let cursor: string | undefined = undefined;
+  let fetched = 0;
+
+  do {
+    response = await notion.dataSources.query({
+      ...params,
+      page_size: QUERY_PAGE_SIZE,
+      ...(cursor ? { start_cursor: cursor } : {}),
+    });
+    results.push(...response.results);
+    fetched++;
+
+    cursor = response.has_more
+      ? (response.next_cursor ?? undefined)
+      : undefined;
+
+    if (cursor && fetched >= MAX_QUERY_PAGES) {
+      console.warn(
+        `[notion] 커서 순회가 상한(${MAX_QUERY_PAGES}페이지)에 걸려 ${results.length}건에서 멈췄습니다.`,
+      );
+      cursor = undefined;
+    }
+  } while (cursor);
+
+  return { ...response, results, has_more: false, next_cursor: null };
+};
+
+/** 발행 글 필터. 목록 조회 지점마다 같은 조건을 쓴다. */
+const publishedFilter = {
+  property: '발행',
+  checkbox: { equals: true },
+} as const;
+
 // 자식 블록을 포함한 확장된 블록 타입
 export type BlockWithChildren = BlockObjectResponse & {
   children?: BlockWithChildren[];
 };
 
+/** 발행 글 원응답. 모든 페이지를 합쳐 `results` 에 담고 `has_more` 는 false 로 닫는다. */
 export const getPublishedPosts = async () => {
-  const response = await notion.dataSources.query({
+  return queryAllDataSourcePages({
     data_source_id: dataSourceId,
-    filter: {
-      property: '발행',
-      checkbox: {
-        equals: true,
-      },
-    },
+    filter: publishedFilter,
   });
-  return response;
 };
 
 /** 발행 글 목록. 같은 렌더 안에서는 한 번만 조회한다(cache). */
@@ -39,14 +90,9 @@ export const getBlogPosts = cache(async (): Promise<NotionPage[]> => {
   }
 
   try {
-    const response = await notion.dataSources.query({
+    const response = await queryAllDataSourcePages({
       data_source_id: dataSourceId,
-      filter: {
-        property: '발행',
-        checkbox: {
-          equals: true,
-        },
-      },
+      filter: publishedFilter,
       sorts: [
         {
           property: '날짜',
@@ -205,16 +251,11 @@ export async function getPostsByCategory(category: string) {
   }
 
   try {
-    const response = await notion.dataSources.query({
+    const response = await queryAllDataSourcePages({
       data_source_id: dataSourceId,
       filter: {
         and: [
-          {
-            property: '발행',
-            checkbox: {
-              equals: true,
-            },
-          },
+          publishedFilter,
           {
             property: '카테고리',
             select: {
