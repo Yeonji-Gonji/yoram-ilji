@@ -1,7 +1,10 @@
 'use client';
 
 import { appConfig } from '@/lib/config';
-import { CONTACT_MAX_LENGTH } from '@/lib/contact-email';
+import {
+  CONTACT_HONEYPOT_FIELD,
+  CONTACT_MAX_LENGTH,
+} from '@/lib/contact-email';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, Mail, Send, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
@@ -16,17 +19,22 @@ interface FormData {
   email: string;
   subject: string;
   message: string;
+  /** 봇 방지용 허니팟. 화면에 보이지 않는 칸이라 사람이 보내면 항상 빈 문자열이다. */
+  website: string;
 }
+
+const EMPTY_FORM: FormData = {
+  name: '',
+  email: '',
+  subject: '',
+  message: '',
+  website: '',
+};
 
 type SendStatus = 'idle' | 'loading' | 'success' | 'error';
 
 export default function EmailModal({ isOpen, onClose }: EmailModalProps) {
-  const [formData, setFormData] = useState<FormData>({
-    name: '',
-    email: '',
-    subject: '',
-    message: '',
-  });
+  const [formData, setFormData] = useState<FormData>(EMPTY_FORM);
   const [status, setStatus] = useState<SendStatus>('idle');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -76,7 +84,7 @@ export default function EmailModal({ isOpen, onClose }: EmailModalProps) {
       }
 
       setStatus('success');
-      setFormData({ name: '', email: '', subject: '', message: '' });
+      setFormData(EMPTY_FORM);
 
       // 3초 후 자동으로 모달 닫기
       setTimeout(() => {
@@ -252,6 +260,21 @@ export default function EmailModal({ isOpen, onClose }: EmailModalProps) {
                       rows={5}
                       placeholder="문의 내용을 입력해주세요"
                       className="w-full px-4 py-3 rounded-xl border border-light-400 dark:border-dark-600 bg-light-50 dark:bg-dark-700 focus:outline-none focus:ring-2 focus:ring-point/50 focus:border-point transition-all resize-none"
+                    />
+                  </div>
+
+                  {/* 봇 방지용 허니팟. 화면·초점·자동완성에서 빼 사람은 채울 일이 없고,
+                      값이 차 있으면 서버가 발송을 건너뛴다. */}
+                  <div className="sr-only" aria-hidden="true">
+                    <label htmlFor={CONTACT_HONEYPOT_FIELD}>웹사이트</label>
+                    <input
+                      type="text"
+                      id={CONTACT_HONEYPOT_FIELD}
+                      name={CONTACT_HONEYPOT_FIELD}
+                      value={formData.website}
+                      onChange={handleChange}
+                      tabIndex={-1}
+                      autoComplete="off"
                     />
                   </div>
 

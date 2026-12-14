@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   CONTACT_MAX_LENGTH,
+  CONTACT_RATE_LIMIT,
+  consumeContactRateLimit,
+  contactRateLimitKey,
   escapeHtml,
+  isAllowedContactOrigin,
+  isHoneypotFilled,
+  resetRateLimitStore,
   toMailtoHref,
   validateContactInput,
 } from './contact-email';
@@ -63,4 +69,152 @@ describe('validateContactInput', () => {
       });
     },
   );
+});
+
+describe('isAllowedContactOrigin', () => {
+  const check = (origin: string | null, isProduction: boolean) =>
+    isAllowedContactOrigin({
+      origin,
+      requestOrigin: 'https://yoramilji.kr',
+      isProduction,
+    });
+
+  it.each(['https://yoramilji.kr', 'https://www.yoramilji.kr'])(
+    '운영 도메인(%s)은 운영에서도 허용한다',
+    (origin) => {
+      expect(check(origin, true)).toBe(true);
+    },
+  );
+
+  it.each([
+    'https://evil.example',
+    'https://yoramilji.kr.evil.example',
+    'http://yoramilji.kr',
+    'null',
+  ])('허용 목록 밖의 출처(%s)는 운영에서 거절한다', (origin) => {
+    expect(check(origin, true)).toBe(false);
+  });
+
+  it('요청이 도착한 자기 출처는 허용한다', () => {
+    expect(
+      isAllowedContactOrigin({
+        origin: 'https://preview.yoramilji.kr',
+        requestOrigin: 'https://preview.yoramilji.kr',
+        isProduction: true,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    'http://localhost:3000',
+    'http://127.0.0.1:5173',
+    'http://localhost',
+  ])('로컬 출처(%s)는 비운영에서만 허용한다', (origin) => {
+    expect(check(origin, false)).toBe(true);
+    expect(check(origin, true)).toBe(false);
+  });
+
+  it.each([null, ''])(
+    'origin 헤더가 없는 요청(%j)은 운영에서만 거절한다',
+    (origin) => {
+      expect(check(origin, false)).toBe(true);
+      expect(check(origin, true)).toBe(false);
+    },
+  );
+});
+
+describe('consumeContactRateLimit', () => {
+  const now = 1_700_000_000_000;
+
+  beforeEach(() => {
+    resetRateLimitStore();
+  });
+
+  it(`창 안에서 ${CONTACT_RATE_LIMIT.max}번까지 통과시킨다`, () => {
+    for (let i = 0; i < CONTACT_RATE_LIMIT.max; i += 1) {
+      expect(consumeContactRateLimit('a', now + i).allowed).toBe(true);
+    }
+    expect(consumeContactRateLimit('a', now + 10).allowed).toBe(false);
+  });
+
+  it('초과한 요청에는 남은 시간을 초 단위로 돌려준다', () => {
+    for (let i = 0; i < CONTACT_RATE_LIMIT.max; i += 1) {
+      consumeContactRateLimit('a', now);
+    }
+
+    const blocked = consumeContactRateLimit(
+      'a',
+      now + CONTACT_RATE_LIMIT.windowMs - 30_000,
+    );
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBe(30);
+  });
+
+  it('창이 지나면 다시 통과시키고 키를 비운다', () => {
+    for (let i = 0; i < CONTACT_RATE_LIMIT.max; i += 1) {
+      consumeContactRateLimit('a', now);
+    }
+
+    expect(
+      consumeContactRateLimit('a', now + CONTACT_RATE_LIMIT.windowMs + 1)
+        .allowed,
+    ).toBe(true);
+  });
+
+  it('키마다 따로 센다', () => {
+    for (let i = 0; i < CONTACT_RATE_LIMIT.max; i += 1) {
+      consumeContactRateLimit('a', now);
+    }
+    expect(consumeContactRateLimit('b', now).allowed).toBe(true);
+  });
+
+  it(`키가 ${CONTACT_RATE_LIMIT.maxEntries}개를 넘으면 오래된 키부터 버린다`, () => {
+    for (let i = 0; i < CONTACT_RATE_LIMIT.max; i += 1) {
+      consumeContactRateLimit('oldest', now);
+    }
+    expect(consumeContactRateLimit('oldest', now).allowed).toBe(false);
+
+    for (let i = 0; i < CONTACT_RATE_LIMIT.maxEntries; i += 1) {
+      consumeContactRateLimit(`k${i}`, now + 1 + i);
+    }
+
+    // 밀려난 키는 기록이 사라져 창이 지나기 전에도 다시 통과한다.
+    expect(consumeContactRateLimit('oldest', now + 2).allowed).toBe(true);
+  });
+});
+
+describe('contactRateLimitKey', () => {
+  it('x-forwarded-for 의 첫 번째 IP 를 쓴다', () => {
+    const headers = new Headers({
+      'x-forwarded-for': '203.0.113.1, 10.0.0.1',
+      'x-real-ip': '10.0.0.1',
+    });
+    expect(contactRateLimitKey(headers)).toBe('203.0.113.1');
+  });
+
+  it('x-forwarded-for 가 없으면 x-real-ip 를 쓴다', () => {
+    expect(
+      contactRateLimitKey(new Headers({ 'x-real-ip': '203.0.113.2' })),
+    ).toBe('203.0.113.2');
+  });
+
+  it('둘 다 없으면 unknown 으로 묶는다', () => {
+    expect(contactRateLimitKey(new Headers())).toBe('unknown');
+  });
+});
+
+describe('isHoneypotFilled', () => {
+  it.each([
+    ['빈 문자열', { website: '' }],
+    ['공백만', { website: '   ' }],
+    ['칸이 없는 본문', { name: '홍길동' }],
+    ['문자열이 아닌 값', { website: 1 }],
+    ['객체가 아닌 본문', null],
+  ])('%s 은 사람이 보낸 것으로 본다', (_, body) => {
+    expect(isHoneypotFilled(body)).toBe(false);
+  });
+
+  it('값이 차 있으면 자동 제출로 본다', () => {
+    expect(isHoneypotFilled({ website: 'https://spam.example' })).toBe(true);
+  });
 });
