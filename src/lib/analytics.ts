@@ -13,10 +13,15 @@
  *
  * GA4 집계는 하루 정도 지연되고 애드블록 사용자는 잡히지 않으므로,
  * 여기서 반환하는 값은 실측이 아니라 "대략적인 누적 조회수"다.
+ *
+ * 조회는 운영 호스트(PRODUCTION_HOSTS)로 필터링한다. 로컬 개발과 프리뷰 배포의
+ * 트래픽이 같은 GA4 속성에 쌓이므로 거르지 않으면 조회수가 부풀려진다.
  */
 import { unstable_cache } from 'next/cache';
-import { BetaAnalyticsDataClient } from '@google-analytics/data';
+import { BetaAnalyticsDataClient, protos } from '@google-analytics/data';
 import { appConfig } from './config';
+
+type RunReportRequest = protos.google.analytics.data.v1beta.IRunReportRequest;
 
 const { ga4PropertyId: propertyId, gaClientEmail: clientEmail } =
   appConfig.analytics;
@@ -37,8 +42,33 @@ function getClient(): BetaAnalyticsDataClient | null {
 }
 
 /** 경로 끝 슬래시를 제거해 조회 키를 통일한다. ('/blog/' → '/blog') */
-function normalizePath(path: string): string {
+export function normalizePath(path: string): string {
   return path.length > 1 ? path.replace(/\/+$/, '') : path;
+}
+
+/**
+ * 조회수로 집계할 운영 호스트.
+ * localhost와 Vercel 프리뷰 도메인의 트래픽이 사이트 조회수에 섞이지 않게 한다.
+ */
+export const PRODUCTION_HOSTS = ['yoramilji.kr', 'www.yoramilji.kr'] as const;
+
+/** 경로별 누적 페이지뷰 조회 요청. 운영 호스트만 집계하도록 필터를 건다. */
+export function buildPageViewsReportRequest(
+  propertyId: string,
+): RunReportRequest {
+  return {
+    property: `properties/${propertyId}`,
+    dateRanges: [{ startDate: '2020-01-01', endDate: 'today' }],
+    dimensions: [{ name: 'pagePath' }],
+    metrics: [{ name: 'screenPageViews' }],
+    dimensionFilter: {
+      filter: {
+        fieldName: 'hostName',
+        inListFilter: { values: [...PRODUCTION_HOSTS] },
+      },
+    },
+    limit: 10000,
+  };
 }
 
 /** 사이트 전체 경로별 누적 페이지뷰를 { 정규화된 경로: 조회수 } 맵으로 반환. */
@@ -47,13 +77,9 @@ async function fetchPageViewsMap(): Promise<Record<string, number> | null> {
   if (!analytics) return null;
 
   try {
-    const [response] = await analytics.runReport({
-      property: `properties/${propertyId}`,
-      dateRanges: [{ startDate: '2020-01-01', endDate: 'today' }],
-      dimensions: [{ name: 'pagePath' }],
-      metrics: [{ name: 'screenPageViews' }],
-      limit: 10000,
-    });
+    const [response] = await analytics.runReport(
+      buildPageViewsReportRequest(propertyId),
+    );
 
     const map: Record<string, number> = {};
     for (const row of response.rows ?? []) {

@@ -11,10 +11,35 @@ import {
 } from '@/lib/seo';
 import { GoogleTagManager } from '@next/third-parties/google';
 import type { Metadata, Viewport } from 'next';
+import localFont from 'next/font/local';
 import 'swiper/css';
 import 'swiper/css/effect-coverflow';
 
 const GTM_ID = appConfig.analytics.gtmId;
+
+/**
+ * GTM은 운영 배포에서만 싣는다.
+ * 로컬 개발과 Vercel 프리뷰 트래픽이 같은 GA4 속성에 쌓이면
+ * 조회수(src/lib/analytics.ts)와 리포트가 함께 부풀려진다.
+ */
+const isProductionAnalytics =
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production');
+
+/**
+ * Pretendard 가변 폰트를 리포지토리에서 직접 서빙한다.
+ * CDN 링크를 쓰면 외부 도메인 왕복이 렌더를 막고 CSP에 외부 출처를 열어야 한다.
+ */
+const pretendard = localFont({
+  src: '../assets/fonts/PretendardVariable.woff2',
+  display: 'swap',
+  weight: '45 920',
+  variable: '--font-pretendard-local',
+});
+
+/** JSON-LD 안의 '<'를 이스케이프해 script 태그가 조기에 닫히지 않게 한다. */
+const toJsonLdHtml = (data: object) =>
+  JSON.stringify(data).replace(/</g, '\\u003c');
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -76,7 +101,8 @@ export const metadata: Metadata = {
   publisher: siteConfig.name,
   category: 'technology',
   classification: 'Blog',
-  referrer: 'origin-when-cross-origin',
+  // next.config.ts 의 Referrer-Policy 응답 헤더와 같은 값을 유지한다
+  referrer: 'strict-origin-when-cross-origin',
   formatDetection: {
     email: false,
     address: false,
@@ -109,34 +135,30 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" suppressHydrationWarning>
+    <html lang="ko" className={pretendard.variable} suppressHydrationWarning>
       <head>
-        <link
-          rel="stylesheet"
-          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
-        />
-        <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-        <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: toJsonLdHtml(websiteJsonLd) }}
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: toJsonLdHtml(personJsonLd) }}
         />
-        <GoogleTagManager gtmId={GTM_ID} />
+        {isProductionAnalytics && <GoogleTagManager gtmId={GTM_ID} />}
       </head>
       <body>
         {/* Google Tag Manager (noscript) */}
-        <noscript>
-          <iframe
-            src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
-            height="0"
-            width="0"
-            style={{ display: 'none', visibility: 'hidden' }}
-          />
-        </noscript>
+        {isProductionAnalytics && (
+          <noscript>
+            <iframe
+              src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+              height="0"
+              width="0"
+              style={{ display: 'none', visibility: 'hidden' }}
+            />
+          </noscript>
+        )}
         {/* End Google Tag Manager (noscript) */}
         <AppProvider>
           <CursorTrail />
