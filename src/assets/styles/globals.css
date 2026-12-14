@@ -7,8 +7,10 @@
 
 @theme {
   /* ===== Font ===== */
+  /* 맨 앞은 next/font/local 로 자체 서빙하는 Pretendard(src/app/layout.tsx) */
   --font-pretendard:
-    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont,
+    var(--font-pretendard-local), 'Pretendard Variable', Pretendard,
+    -apple-system, BlinkMacSystemFont,
     system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo',
     'Noto Sans KR', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji',
     'Segoe UI Symbol', sans-serif;

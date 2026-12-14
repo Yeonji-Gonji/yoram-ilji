@@ -1,5 +1,30 @@
 import type { NextConfig } from 'next';
 
+const isDevelopment = process.env.NODE_ENV !== 'production';
+
+/**
+ * 콘텐츠 보안 정책.
+ * Next.js App Router(인라인 부트스트랩 스크립트), Tailwind·HeroUI(인라인 스타일),
+ * Three.js WebGL(blob 워커·data URI 텍스처), GTM/GA4, 외부 블로그 커버 이미지가
+ * 모두 동작하는 최소 범위로 잡았다.
+ * 개발 모드는 Turbopack HMR이 eval을 쓰므로 'unsafe-eval'을 더한다.
+ */
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ''} https://www.googletagmanager.com https://www.google-analytics.com`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com",
+  "frame-src 'self' https://www.googletagmanager.com",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  'upgrade-insecure-requests',
+].join('; ');
+
 const nextConfig: NextConfig = {
   // 블로그 정적 생성 시 Notion API 429 방지: 워커를 하나로 묶어(src/services/notion.client.ts 의 요청 간격 제한이
   // 프로세스 단위라서) 전체 요청 속도를 한도 아래로 유지하고, 실패한 페이지는 재시도한다.
@@ -56,12 +81,17 @@ const nextConfig: NextConfig = {
             value: 'DENY',
           },
           {
-            key: 'X-XSS-Protection',
-            value: '1; mode=block',
-          },
-          {
             key: 'Referrer-Policy',
             value: 'strict-origin-when-cross-origin',
+          },
+          {
+            key: 'Permissions-Policy',
+            value:
+              'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+          },
+          {
+            key: 'Content-Security-Policy',
+            value: contentSecurityPolicy,
           },
         ],
       },
@@ -82,6 +112,16 @@ const nextConfig: NextConfig = {
             value: 'public, max-age=86400',
           },
         ],
+      },
+    ];
+  },
+  // 공개된 구 포트폴리오 주소의 유입과 색인을 현재 주소로 넘긴다
+  async redirects() {
+    return [
+      {
+        source: '/portfolio/cafe24-ai-chatbot',
+        destination: '/portfolio/voidx-addon-sdk',
+        permanent: true,
       },
     ];
   },

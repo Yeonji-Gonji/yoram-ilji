@@ -31,7 +31,6 @@ const item: PortfolioItem = {
   "color": "#6b6864",
   "featured": false,
   "github": "https://github.com/sixman-s/helfit",
-  "live": "https://www.helfit.life/",
   "blocks": [
     {
       "type": "paragraph",

@@ -29,7 +29,7 @@ const item: PortfolioItem = {
   "coverHeight": 900,
   "color": "#6b6864",
   "featured": false,
-  "github": "https://github.com/MODAC0/playlist-to-mp3",
+  "github": "https://github.com/Yeonji-Gonji/playlist-to-mp3",
   "blocks": [
     {
       "type": "callout",
