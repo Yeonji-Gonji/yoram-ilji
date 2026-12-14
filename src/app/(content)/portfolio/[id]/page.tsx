@@ -3,6 +3,7 @@ import { getViewsForPath } from '@/lib/analytics';
 import {
   generateBreadcrumbJsonLd,
   generatePortfolioJsonLd,
+  safeJsonLd,
   siteConfig,
 } from '@/lib/seo';
 import {
@@ -49,6 +50,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: meta.description,
       type: 'article',
       url: `${siteConfig.url}/portfolio/${id}`,
+      siteName: siteConfig.name,
+      locale: siteConfig.locale,
       images: meta.thumbnail
         ? [
             {
@@ -95,11 +98,11 @@ export default async function PortfolioDetailPage({ params }: Props) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(portfolioJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(portfolioJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }}
       />
       <PortfolioDetail
         meta={meta}

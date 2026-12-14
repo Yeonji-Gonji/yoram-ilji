@@ -37,6 +37,42 @@ export const siteConfig = {
   },
 };
 
+/**
+ * JSON-LD 를 <script> 안에 넣을 수 있는 문자열로 만든다.
+ * 본문에 `</script>` 가 들어오면 스크립트가 거기서 끊기므로 `<` 를 유니코드로 피한다.
+ */
+export function safeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
+/**
+ * 사이트 전체가 공유하는 사람 엔티티.
+ * WebSite·ProfilePage·Article 의 작성자가 같은 사람으로 묶이도록 한 곳에서만 정의한다.
+ */
+const personEntity = {
+  '@type': 'Person' as const,
+  name: '김준희',
+  alternateName: ['MODAC', '준희', 'JUNHEI KIM'],
+  url: siteConfig.url,
+  sameAs: [siteConfig.social.github],
+  jobTitle: '프로덕트 엔지니어 · 프론트엔드 개발자',
+  worksFor: {
+    '@type': 'Organization' as const,
+    name: '주식회사 업폴 (Upfall)',
+  },
+  knowsAbout: [
+    'React',
+    'Next.js',
+    'TypeScript',
+    'JavaScript',
+    'AI Agent SDK',
+    'SEO',
+    'GEO',
+    'Web Development',
+    'Design System',
+  ],
+};
+
 interface GenerateMetadataProps {
   title?: string;
   description?: string;
@@ -109,6 +145,7 @@ export function generateArticleJsonLd({
   author,
   image,
   url,
+  category,
 }: {
   title: string;
   description: string;
@@ -117,15 +154,20 @@ export function generateArticleJsonLd({
   author: string;
   image?: string | null;
   url: string;
+  category?: string;
 }) {
   return {
     '@context': 'https://schema.org',
-    '@type': 'Article',
+    // 블로그 글이므로 Article 보다 구체적인 BlogPosting 으로 적는다.
+    '@type': 'BlogPosting',
     headline: title,
     description: description,
+    inLanguage: siteConfig.language,
+    articleSection: category || undefined,
     author: {
       '@type': 'Person',
       name: author,
+      url: siteConfig.author.url,
     },
     datePublished: publishedTime,
     dateModified: modifiedTime || publishedTime,
@@ -137,7 +179,8 @@ export function generateArticleJsonLd({
       url: siteConfig.url,
       logo: {
         '@type': 'ImageObject',
-        url: `${siteConfig.url}/favicon.ico`,
+        // favicon.ico 는 구글이 요구하는 로고 비율·형식을 못 맞춘다. PNG 를 내는 경로를 쓴다.
+        url: `${siteConfig.url}/apple-icon`,
       },
     },
     mainEntityOfPage: {
@@ -176,18 +219,7 @@ export function generateWebsiteJsonLd() {
 export function generatePersonJsonLd() {
   return {
     '@context': 'https://schema.org',
-    '@type': 'Person',
-    name: siteConfig.author.name,
-    url: siteConfig.url,
-    sameAs: [siteConfig.social.github],
-    jobTitle: '프론트엔드 개발자',
-    knowsAbout: [
-      'React',
-      'Next.js',
-      'TypeScript',
-      'JavaScript',
-      'Web Development',
-    ],
+    ...personEntity,
   };
 }
 
@@ -205,6 +237,27 @@ export function generateBreadcrumbJsonLd(
       item: item.url,
     })),
   };
+}
+
+/**
+ * 포트폴리오 기간 문자열에서 시작 연·월만 뽑아 ISO 8601 로 바꾼다.
+ * 본문에는 "2025.09 - 운영 중 (LIVE)", "2026 · voidx" 처럼 사람이 읽는 표기를 쓰는데,
+ * schema.org dateCreated 는 날짜 형식만 받으므로 "2025-09", "2026" 으로 줄인다.
+ * 연도를 못 찾으면 undefined 를 돌려 필드 자체를 빼게 한다.
+ */
+function toIsoDateCreated(dateCreated?: string): string | undefined {
+  if (!dateCreated) return undefined;
+
+  const matched = dateCreated.match(/(\d{4})(?:\s*[.\-/]\s*(\d{1,2})(?!\d))?/);
+  if (!matched) return undefined;
+
+  const [, year, month] = matched;
+  if (!month) return year;
+
+  const monthNumber = Number(month);
+  if (monthNumber < 1 || monthNumber > 12) return year;
+
+  return `${year}-${String(monthNumber).padStart(2, '0')}`;
 }
 
 // 포트폴리오용 CreativeWork JSON-LD 구조화 데이터 생성
@@ -228,9 +281,12 @@ export function generatePortfolioJsonLd({
     '@type': 'CreativeWork',
     name: title,
     description: description,
-    image: image,
+    // 썸네일은 public/ 기준 상대 경로라 수집기가 그대로 못 받는다. 절대 URL 로 바꾼다.
+    image: image?.startsWith('/')
+      ? new URL(image, siteConfig.url).toString()
+      : image,
     url: url,
-    dateCreated: dateCreated,
+    dateCreated: toIsoDateCreated(dateCreated),
     creator: {
       '@type': 'Person',
       name: siteConfig.author.name,
@@ -246,11 +302,7 @@ export function generateProfilePageJsonLd() {
     '@context': 'https://schema.org',
     '@type': 'ProfilePage',
     mainEntity: {
-      '@type': 'Person',
-      name: siteConfig.author.name,
-      url: siteConfig.url,
-      sameAs: [siteConfig.social.github],
-      jobTitle: '프론트엔드 개발자',
+      ...personEntity,
       description: siteConfig.description,
     },
   };

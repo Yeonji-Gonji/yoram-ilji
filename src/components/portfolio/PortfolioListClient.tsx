@@ -8,24 +8,43 @@ import type {
 import { motion } from 'framer-motion';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import ViewCount from '../common/ViewCount';
 
 interface Props {
   cards: PortfolioCard[];
-  initialCategory?: PortfolioCategory | 'all';
   /** 경로별 누적 조회수 맵 (GA4). 미설정/실패 시 null. */
   viewsMap?: Record<string, number> | null;
 }
 
-export default function PortfolioListClient({
-  cards,
-  initialCategory = 'all',
-  viewsMap,
-}: Props) {
+/**
+ * 주소의 `?category=` 를 읽어 선택 상태에 맞춥니다.
+ *
+ * useSearchParams 는 정적 렌더를 가장 가까운 Suspense 경계까지 클라이언트 렌더로 돌립니다.
+ * 그래서 목록 바깥의 이 작은 컴포넌트에만 두어, 카드의 `<Link>` 가 초기 HTML 에 남게 합니다.
+ */
+function CategoryParamsSync({
+  onChange,
+}: {
+  onChange: (category: PortfolioCategory | 'all') => void;
+}) {
+  const searchParams = useSearchParams();
+  const category = searchParams.get('category');
+
+  useEffect(() => {
+    onChange(
+      category === 'design' || category === 'development' ? category : 'all',
+    );
+  }, [category, onChange]);
+
+  return null;
+}
+
+export default function PortfolioListClient({ cards, viewsMap }: Props) {
   const [activeCategory, setActiveCategory] = useState<
     PortfolioCategory | 'all'
-  >(initialCategory);
+  >('all');
 
   const filteredProjects =
     activeCategory === 'all'
@@ -40,6 +59,10 @@ export default function PortfolioListClient({
 
   return (
     <div className="flex flex-col gap-8">
+      <Suspense fallback={null}>
+        <CategoryParamsSync onChange={setActiveCategory} />
+      </Suspense>
+
       <div className="flex flex-wrap gap-2">
         {categories.map((category) => (
           <button

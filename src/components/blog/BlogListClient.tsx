@@ -1,86 +1,109 @@
 'use client';
 
-import { NotionPage } from '@/types/notion.type';
 import clsx from 'clsx';
-import { AnimatePresence, motion } from 'framer-motion';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import BlogCard from '../common/BlogCard';
+import { motion } from 'framer-motion';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import BlogCard, { type BlogCardItem } from '../common/BlogCard';
 
 interface Props {
-  posts: NotionPage[];
+  posts: BlogCardItem[];
   /** 경로별 누적 조회수 맵 (GA4). 미설정/실패 시 null. */
   viewsMap?: Record<string, number> | null;
 }
-const ITEMS_PER_LOAD = 9;
+
+/**
+ * 등장 애니메이션을 붙일 카드 수.
+ * 뒤쪽 카드까지 지연 애니메이션을 걸면 131건에서 첫 렌더가 느려지므로 첫 화면만 움직입니다.
+ */
+const ANIMATED_COUNT = 9;
+
+/**
+ * 주소의 `?search=` 를 읽어 검색어 상태에 맞춥니다.
+ *
+ * useSearchParams 는 정적 렌더를 가장 가까운 Suspense 경계까지 클라이언트 렌더로 돌립니다.
+ * 그래서 목록 바깥의 이 작은 컴포넌트에만 두어, 카드의 `<Link>` 가 초기 HTML 에 남게 합니다.
+ */
+function SearchParamsSync({
+  onChange,
+}: {
+  onChange: (value: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const search = searchParams.get('search') ?? '';
+
+  useEffect(() => {
+    onChange(search);
+  }, [search, onChange]);
+
+  return null;
+}
 
 export default function BlogListClient({ posts, viewsMap }: Props) {
+  const router = useRouter();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [displayCount, setDisplayCount] = useState(ITEMS_PER_LOAD);
-  const loaderRef = useRef<HTMLDivElement>(null);
+  const [search, setSearch] = useState('');
 
   // 고유 카테고리 추출
   const categories = useMemo(() => {
     const categorySet = new Set<string>();
     posts.forEach((post) => {
-      const category = post.properties.카테고리.select?.name;
-      if (category) categorySet.add(category);
+      if (post.category) categorySet.add(post.category);
     });
     return Array.from(categorySet).sort();
   }, [posts]);
 
-  // 필터링된 포스트
+  // 카테고리와 검색어로 거른 글. 검색어는 제목과 카테고리에서 찾습니다.
   const filteredPosts = useMemo(() => {
-    if (!selectedCategory) return posts;
-    return posts.filter(
-      (post) => post.properties.카테고리.select?.name === selectedCategory,
-    );
-  }, [posts, selectedCategory]);
-
-  const displayPosts = filteredPosts.slice(0, displayCount);
-  const hasMore = displayCount < filteredPosts.length;
-
-  const loadMore = useCallback(() => {
-    if (hasMore) {
-      setDisplayCount((prev) =>
-        Math.min(prev + ITEMS_PER_LOAD, filteredPosts.length),
+    const keyword = search.trim().toLowerCase();
+    return posts.filter((post) => {
+      if (selectedCategory && post.category !== selectedCategory) return false;
+      if (!keyword) return true;
+      return (
+        post.title.toLowerCase().includes(keyword) ||
+        Boolean(post.category?.toLowerCase().includes(keyword))
       );
-    }
-  }, [hasMore, filteredPosts.length]);
+    });
+  }, [posts, selectedCategory, search]);
 
-  // 카테고리 변경 시 displayCount 초기화
-  const handleCategoryChange = (category: string | null) => {
-    setSelectedCategory(category);
-    setDisplayCount(ITEMS_PER_LOAD);
-  };
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && hasMore) {
-          loadMore();
-        }
-      },
-      { threshold: 0.1 },
+  // 검색어를 주소에 남겨 WebSite JSON-LD 의 SearchAction 과 같은 주소로 공유되게 합니다.
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    const keyword = value.trim();
+    router.replace(
+      keyword ? `/blog?search=${encodeURIComponent(keyword)}` : '/blog',
+      { scroll: false },
     );
-
-    const currentLoader = loaderRef.current;
-    if (currentLoader) {
-      observer.observe(currentLoader);
-    }
-
-    return () => {
-      if (currentLoader) {
-        observer.unobserve(currentLoader);
-      }
-    };
-  }, [hasMore, loadMore]);
+  };
 
   return (
     <div className="flex flex-col gap-8">
+      <Suspense fallback={null}>
+        <SearchParamsSync onChange={setSearch} />
+      </Suspense>
+
+      {/* 검색 */}
+      <form role="search" onSubmit={(event) => event.preventDefault()}>
+        <label htmlFor="blog-search" className="sr-only">
+          글 검색
+        </label>
+        <input
+          id="blog-search"
+          type="search"
+          name="search"
+          value={search}
+          onChange={(event) => handleSearchChange(event.target.value)}
+          placeholder="제목이나 카테고리로 검색"
+          autoComplete="off"
+          className="w-full rounded-full border border-dark-400/30 bg-transparent px-5 py-3 text-sm outline-none transition-colors focus:border-point"
+        />
+      </form>
+
       {/* 카테고리 필터 */}
       <div className="flex flex-wrap gap-2">
         <button
-          onClick={() => handleCategoryChange(null)}
+          type="button"
+          onClick={() => setSelectedCategory(null)}
           className={clsx(
             'px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 cursor-pointer',
             {
@@ -94,7 +117,8 @@ export default function BlogListClient({ posts, viewsMap }: Props) {
         {categories.map((category) => (
           <button
             key={category}
-            onClick={() => handleCategoryChange(category)}
+            type="button"
+            onClick={() => setSelectedCategory(category)}
             className={clsx(
               'px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 cursor-pointer',
               {
@@ -113,59 +137,44 @@ export default function BlogListClient({ posts, viewsMap }: Props) {
         {filteredPosts.length}개의 포스트
       </p>
 
-      {/* 블로그 그리드 */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={selectedCategory ?? 'all'}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {displayPosts.map((post, index) => (
+      {/*
+        거른 글을 전부 그립니다. 예전처럼 9건만 그리고 나머지를 스크롤 뒤로 미루면
+        수집기가 초기 HTML 에서 나머지 글의 링크를 못 봅니다.
+        이미지는 next/image 의 기본 지연 로딩으로 두어 첫 화면 비용을 억제합니다.
+      */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        {filteredPosts.map((post, index) =>
+          index < ANIMATED_COUNT ? (
             <motion.div
               key={post.id}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.3,
-                delay: (index % ITEMS_PER_LOAD) * 0.05,
-              }}>
+              transition={{ duration: 0.3, delay: index * 0.05 }}>
               <BlogCard
-                post={post}
+                item={post}
                 views={viewsMap ? (viewsMap[`/blog/${post.id}`] ?? 0) : null}
+                priority={index < 3}
               />
             </motion.div>
-          ))}
-        </motion.div>
-      </AnimatePresence>
-
-      {/* 로딩 인디케이터 */}
-      {hasMore && (
-        <div ref={loaderRef} className="flex justify-center py-8">
-          <div className="flex gap-2">
-            <span
-              className="w-2 h-2 bg-point rounded-full animate-bounce"
-              style={{ animationDelay: '0ms' }}
-            />
-            <span
-              className="w-2 h-2 bg-point rounded-full animate-bounce"
-              style={{ animationDelay: '150ms' }}
-            />
-            <span
-              className="w-2 h-2 bg-point rounded-full animate-bounce"
-              style={{ animationDelay: '300ms' }}
-            />
-          </div>
-        </div>
-      )}
+          ) : (
+            <div key={post.id}>
+              <BlogCard
+                item={post}
+                views={viewsMap ? (viewsMap[`/blog/${post.id}`] ?? 0) : null}
+              />
+            </div>
+          ),
+        )}
+      </div>
 
       {/* 포스트 없음 메시지 */}
       {filteredPosts.length === 0 && (
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <span className="text-4xl mb-4">📭</span>
           <p className="text-dark-300 dark:text-dark-500">
-            해당 카테고리에 포스트가 없습니다.
+            {search.trim()
+              ? '검색 결과가 없습니다.'
+              : '해당 카테고리에 포스트가 없습니다.'}
           </p>
         </div>
       )}
