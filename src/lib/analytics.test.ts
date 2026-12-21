@@ -46,6 +46,17 @@ describe('buildPageViewsReportRequest', () => {
     expect(values).not.toContain('localhost');
   });
 
+  it('현재 운영 도메인과 예전 도메인을 함께 집계한다', () => {
+    const values = request.dimensionFilter?.filter?.inListFilter?.values ?? [];
+    expect(values).toEqual(
+      expect.arrayContaining([
+        'codaloft.com',
+        'www.codaloft.com',
+        'yoramilji.kr',
+      ]),
+    );
+  });
+
   it('경로별 페이지뷰 차원·지표를 요청한다', () => {
     expect(request.dimensions).toEqual([{ name: 'pagePath' }]);
     expect(request.metrics).toEqual([{ name: 'screenPageViews' }]);

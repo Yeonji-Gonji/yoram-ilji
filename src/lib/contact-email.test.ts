@@ -75,11 +75,11 @@ describe('isAllowedContactOrigin', () => {
   const check = (origin: string | null, isProduction: boolean) =>
     isAllowedContactOrigin({
       origin,
-      requestOrigin: 'https://yoramilji.kr',
+      requestOrigin: 'https://codaloft.com',
       isProduction,
     });
 
-  it.each(['https://yoramilji.kr', 'https://www.yoramilji.kr'])(
+  it.each(['https://codaloft.com', 'https://www.codaloft.com'])(
     '운영 도메인(%s)은 운영에서도 허용한다',
     (origin) => {
       expect(check(origin, true)).toBe(true);
@@ -88,8 +88,9 @@ describe('isAllowedContactOrigin', () => {
 
   it.each([
     'https://evil.example',
-    'https://yoramilji.kr.evil.example',
-    'http://yoramilji.kr',
+    'https://codaloft.com.evil.example',
+    'http://codaloft.com',
+    'https://yoramilji.kr',
     'null',
   ])('허용 목록 밖의 출처(%s)는 운영에서 거절한다', (origin) => {
     expect(check(origin, true)).toBe(false);
@@ -98,8 +99,8 @@ describe('isAllowedContactOrigin', () => {
   it('요청이 도착한 자기 출처는 허용한다', () => {
     expect(
       isAllowedContactOrigin({
-        origin: 'https://preview.yoramilji.kr',
-        requestOrigin: 'https://preview.yoramilji.kr',
+        origin: 'https://preview.codaloft.com',
+        requestOrigin: 'https://preview.codaloft.com',
         isProduction: true,
       }),
     ).toBe(true);

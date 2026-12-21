@@ -1,6 +1,6 @@
 # yoram-ilji
 
-개인 포트폴리오와 기술 블로그 `https://yoramilji.kr`의 소스입니다. 목표와 기술 스택은 [docs/PROJECT.md](docs/PROJECT.md), 진행 상황은 GitHub Issues에서 관리합니다.
+개인 포트폴리오와 기술 블로그 `https://codaloft.com`의 소스입니다. 목표와 기술 스택은 [docs/PROJECT.md](docs/PROJECT.md), 진행 상황은 GitHub Issues에서 관리합니다.
 
 ## 개발 환경
 
@@ -41,7 +41,7 @@ GOOGLE_PRIVATE_KEY=<GA4 Data API 서비스 계정 private_key>
 
 - **CI**: `.github/workflows/ci.yml`에서 `lint` → `typecheck` → `test`를 실행합니다. PR은 문서 전용 변경을 포함해 모두 `verify` 체크가 필수이며, `main` 푸시에서는 문서 전용 변경을 제외합니다. 빌드는 Notion 키가 필요해 Vercel 빌드가 최종 게이트입니다.
 - **배포**: Vercel Git 연동으로 운영합니다. `main` 머지가 곧 운영 배포이므로 브랜치 → PR → `verify`·Vercel 프리뷰 통과 → 머지 순으로 진행합니다.
-- **배포 후 확인**: `https://yoramilji.kr` 200 응답, `/zzz-nonexistent-control` 404 응답(soft-404 아님, 2026-12-14 확인), `Content-Security-Policy`·`Permissions-Policy` 응답 헤더, `/sitemap.xml`·`/feed.xml`·`/llms.txt` 갱신 및 홈·블로그·포트폴리오 렌더를 확인합니다.
+- **배포 후 확인**: `https://codaloft.com` 200 응답, `/zzz-nonexistent-control` 404 응답(soft-404 아님, 2026-12-21 확인), `Content-Security-Policy`·`Permissions-Policy` 응답 헤더, `/sitemap.xml`·`/feed.xml`·`/llms.txt` 갱신 및 홈·블로그·포트폴리오 렌더를 확인합니다.
 
 ## 모듈 지도
 
@@ -53,7 +53,7 @@ GOOGLE_PRIVATE_KEY=<GA4 Data API 서비스 계정 private_key>
 | 프로필 | `src/app/(content)/profile/` | 공개 프로필만 제공. 이력서 본문·PDF는 두지 않음 |
 | CBT 퀴즈 | `src/app/(content)/quiz/`(`exam`·`practice`·`review`), `src/lib/quiz/`, `src/data/quiz/*.json` | `noindex, nofollow` 및 자기 경로 canonical. 오답 노트·풀이 기록은 문제 ID로 localStorage에 저장하므로 ID 중복 금지(테스트 검사). 기출 원본은 `past.json` 하나이며 회차별로 분할 사용 |
 | API 라우트 | `src/app/api/notion-image`, `src/app/api/send-email` | 이미지 프록시(UUID 검증·공개 확인·MIME/크기/타임아웃 제한), 연락 메일 발신. 연락 폼 입력 검증·HTML 이스케이프·길이 상한·Origin 검증·IP 레이트 리밋·허니팟은 `src/lib/contact-email.ts` 한 곳에서 관리 |
-| 계측 | `src/lib/analytics.ts`, `src/app/layout.tsx` | GTM은 프로덕션 운영 배포에서만 로드. GA4 Data API 조회수 집계는 운영 호스트(`yoramilji.kr`·`www.yoramilji.kr`)만 필터링 |
+| 계측 | `src/lib/analytics.ts`, `src/app/layout.tsx` | GTM은 프로덕션 운영 배포에서만 로드. GA4 Data API 조회수 집계는 운영 호스트(`codaloft.com`·`www.codaloft.com`, 예전 도메인 `yoramilji.kr`·`www.yoramilji.kr`)만 필터링 |
 | SEO·메타 | `src/lib/seo.ts`, `src/app/sitemap.ts`·`robots.ts`·`feed.xml`·`llms.txt`·`opengraph-image.tsx` | `BlogPosting`·`Person` 통합 엔티티·`CreativeWork` JSON-LD(`safeJsonLd` `<` 이스케이프), 동적 OG. 기준 URL은 `config.ts` |
 | 보안·폰트·리다이렉트 | `next.config.ts`, `src/app/layout.tsx`, `src/assets/fonts/PretendardVariable.woff2` | CSP·`Permissions-Policy`·`Referrer-Policy` 응답 헤더, `next/font/local` 자체 폰트 서빙, 구 포트폴리오 영구 리다이렉트 |
 | 설정 단일 출처 | `src/lib/config.ts` | 공개 상수 전부. 시크릿만 env |

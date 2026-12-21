@@ -12,7 +12,7 @@ type: project-overview
 
 ## 목표
 
-개인 포트폴리오와 기술 블로그를 한 사이트 `https://yoramilji.kr`로 공개함.
+개인 포트폴리오와 기술 블로그를 한 사이트 `https://codaloft.com`으로 공개함.
 
 - **블로그**: Notion 데이터베이스에 쓴 글 중 `발행` 체크박스를 켠 글만 공개. 새로 발행한 글은 재배포 없이 열림
 - **포트폴리오**: 리포 안 정본(`src/content/portfolio/`)과 로컬 이미지로 운영. 외부 호출 없음([ADR-0002](adr/ADR-0002-portfolio-static-git-ssot.md))
