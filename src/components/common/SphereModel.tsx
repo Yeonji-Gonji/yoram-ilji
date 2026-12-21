@@ -69,6 +69,7 @@ const SphereParticles = ({
   scale,
 }: SphereParticlesProps) => {
   const points = useRef<THREE.Points>(null!);
+  const material = useRef<THREE.ShaderMaterial>(null!);
   const initialCount = 15000;
   const count = Math.floor(initialCount * Math.max(0.5, scale));
 
@@ -90,7 +91,9 @@ const SphereParticles = ({
     return positions;
   }, [count]);
 
-  const uniforms = useMemo(
+  // 초기값 전달용. R3F 9.6+는 이 객체를 머티리얼 쪽으로 복사해 두므로
+  // 프레임마다 바꿀 값은 아래 useFrame에서 material.current.uniforms에 써야 셰이더에 반영된다.
+  const initialUniforms = useMemo(
     () => ({
       uTime: { value: 0.0 },
       uSaturation: { value: saturation },
@@ -104,6 +107,7 @@ const SphereParticles = ({
   );
 
   useFrame(({ clock }) => {
+    const uniforms = material.current.uniforms;
     uniforms.uTime.value = clock.elapsedTime;
     uniforms.uSaturation.value = saturation;
     uniforms.uLightness.value = lightness;
@@ -118,11 +122,12 @@ const SphereParticles = ({
         />
       </bufferGeometry>
       <shaderMaterial
+        ref={material}
         transparent={true}
         depthWrite={false}
         fragmentShader={fragmentShader}
         vertexShader={vertexShader}
-        uniforms={uniforms}
+        uniforms={initialUniforms}
       />
     </points>
   );
