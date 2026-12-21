@@ -13,15 +13,15 @@ interface SphereModelProps {
   className?: string;
 }
 export function SphereModel({ className }: SphereModelProps) {
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const saturation = mounted && theme === 'dark' ? 0.4 : 0.7;
-  const lightness = mounted && theme === 'dark' ? 0.3 : 0.5;
+  const saturation = mounted && resolvedTheme === 'dark' ? 0.4 : 0.7;
+  const lightness = mounted && resolvedTheme === 'dark' ? 0.3 : 0.5;
 
   return (
     <div className={className}>

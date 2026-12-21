@@ -125,7 +125,7 @@ function useObjectState(section: number, sectionProgress: number) {
 }
 
 export default function BubbleModelScene() {
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const { scrollProgress, section, sectionProgress } = useScrollState();
   const objectState = useObjectState(section, sectionProgress);
@@ -134,8 +134,8 @@ export default function BubbleModelScene() {
     setMounted(true);
   }, []);
 
-  const saturation = mounted && theme === 'dark' ? 0.4 : 0.7;
-  const lightness = mounted && theme === 'dark' ? 0.3 : 0.5;
+  const saturation = mounted && resolvedTheme === 'dark' ? 0.4 : 0.7;
+  const lightness = mounted && resolvedTheme === 'dark' ? 0.3 : 0.5;
 
   return (
     <div className="w-full h-full fixed top-0 left-0 right-0 bottom-0 pointer-events-none">
