@@ -1,3 +1,4 @@
+import { Logo } from '@/components/common/SvgIcons';
 import { siteConfig } from '@/lib/seo';
 import { ImageResponse } from 'next/og';
 
@@ -26,16 +27,19 @@ export default async function Image() {
         color: 'white',
         fontFamily: 'sans-serif',
       }}>
+      <div style={{ display: 'flex', color: '#ffffff', marginBottom: 20 }}>
+        <Logo size={200} />
+      </div>
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          marginBottom: 24,
+          marginBottom: 16,
         }}>
         <span
           style={{
-            fontSize: 80,
+            fontSize: 64,
             fontWeight: 'bold',
             background: 'linear-gradient(90deg, #ff675b, #ff8f85)',
             backgroundClip: 'text',
@@ -58,7 +62,7 @@ export default async function Image() {
         style={{
           display: 'flex',
           gap: 16,
-          marginTop: 40,
+          marginTop: 28,
           fontSize: 20,
           color: '#ff675b',
         }}>

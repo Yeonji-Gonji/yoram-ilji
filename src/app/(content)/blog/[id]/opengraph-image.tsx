@@ -1,3 +1,4 @@
+import { Logo } from '@/components/common/SvgIcons';
 import { siteConfig } from '@/lib/seo';
 import { getPublishedPost } from '@/services/notion.api';
 import { getNotionBlogTitle } from '@/utils/getResource';
@@ -72,13 +73,19 @@ export default async function Image({
           alignItems: 'center',
           width: '100%',
         }}>
-        <span
+        <div
           style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 16,
             fontSize: 28,
             color: '#a0a0a0',
           }}>
-          {siteConfig.name}
-        </span>
+          <div style={{ display: 'flex', color: '#ffffff' }}>
+            <Logo size={64} />
+          </div>
+          <span>{siteConfig.name}</span>
+        </div>
         <span
           style={{
             fontSize: 20,
