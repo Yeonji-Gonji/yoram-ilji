@@ -1,3 +1,4 @@
+import { isBuildPhase } from '@/lib/build-phase';
 import { siteConfig } from '@/lib/seo';
 import { getBlogPosts } from '@/services/notion.api';
 import { getPortfolioSlugs } from '@/services/portfolio.api';
@@ -28,11 +29,12 @@ function getPostLastModified(post: NotionPage): Date | undefined {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = siteConfig.url;
 
-  // 블로그 글. 실패해도 나머지 페이지는 그대로 싣는다.
+  // 블로그 글. 운영 중에는 실패해도 나머지 페이지는 그대로 싣고, 빌드에서는 실패로 끝낸다.
   let posts: NotionPage[] = [];
   try {
     posts = await getBlogPosts();
-  } catch {
+  } catch (error) {
+    if (isBuildPhase()) throw error;
     posts = [];
   }
 

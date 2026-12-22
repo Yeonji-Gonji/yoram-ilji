@@ -2,6 +2,7 @@ import {
   isMissingNotionPageError,
   isPublishedBlogPost,
 } from '@/lib/blog-post-visibility';
+import { isBuildPhase } from '@/lib/build-phase';
 import { appConfig } from '@/lib/config';
 import { notion } from '@/services/notion.client';
 import { NotionPage } from '@/types/notion.type';
@@ -83,7 +84,10 @@ export const getPublishedPosts = async () => {
   });
 };
 
-/** 발행 글 목록. 같은 렌더 안에서는 한 번만 조회한다(cache). */
+/**
+ * 발행 글 목록. 같은 렌더 안에서는 한 번만 조회한다(cache).
+ * 빌드 중 조회 실패는 그대로 던진다. 빈 배열로 넘기면 글이 빠진 채 배포된다.
+ */
 export const getBlogPosts = cache(async (): Promise<NotionPage[]> => {
   if (!dataSourceId) {
     throw new Error('NOTION_DATA_SOURCE_ID가 설정되지 않았습니다.');
@@ -103,6 +107,7 @@ export const getBlogPosts = cache(async (): Promise<NotionPage[]> => {
     // 3. 타입 단언
     return response.results as NotionPage[];
   } catch (error) {
+    if (isBuildPhase()) throw error;
     console.error('Notion API Error:', error);
     return []; // 오류 발생 시 빈 배열 반환
   }

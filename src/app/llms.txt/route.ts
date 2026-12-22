@@ -1,3 +1,4 @@
+import { isBuildPhase } from '@/lib/build-phase';
 import { siteConfig } from '@/lib/seo';
 import { getBlogPosts } from '@/services/notion.api';
 import { getPortfolioCards } from '@/services/portfolio.api';
@@ -20,7 +21,7 @@ function getPostDate(post: NotionPage): string | null {
 
 /**
  * llms.txt: LLM 크롤러용 사이트 안내 문서 (https://llmstxt.org 표준 형식).
- * Notion fetch 실패 시에도 정적 부분은 항상 반환한다.
+ * 운영 중 Notion fetch 실패 시에도 정적 부분은 항상 반환하고, 빌드에서는 실패로 끝낸다.
  */
 export async function GET() {
   const lines: string[] = [
@@ -48,7 +49,8 @@ export async function GET() {
       }
       lines.push('');
     }
-  } catch {
+  } catch (error) {
+    if (isBuildPhase()) throw error;
     // Notion fetch 실패 시 블로그 섹션 생략
   }
 
