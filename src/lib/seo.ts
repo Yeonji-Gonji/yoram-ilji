@@ -2,7 +2,8 @@ import { Metadata } from 'next';
 import { appConfig } from './config';
 
 export const siteConfig = {
-  name: '요람일지',
+  name: '코다로프트',
+  alternateName: 'Codaloft',
   description:
     '프론트엔드 개발자 준희의 기술 블로그입니다. React, Next.js, TypeScript 등 웹 개발 지식과 프로젝트 경험을 공유합니다.',
   url: appConfig.siteUrl,
@@ -25,7 +26,8 @@ export const siteConfig = {
     '웹 개발',
     '포트폴리오',
     '기술 블로그',
-    '요람일지',
+    '코다로프트',
+    'Codaloft',
     'MODAC',
   ],
   social: {
@@ -88,8 +90,8 @@ export function generateSeoMetadata({
   noIndex = false,
   pathname = '',
 }: GenerateMetadataProps = {}): Metadata {
-  // OG용 전체 제목. <title>은 루트 layout의 template(%s | 요람일지)이 사이트명을
-  // 붙이므로 여기서 붙이면 "… | 요람일지 | 요람일지"로 중복된다.
+  // OG용 전체 제목. <title>은 루트 layout의 template(%s | 코다로프트)이 사이트명을
+  // 붙이므로 여기서 붙이면 "… | 코다로프트 | 코다로프트"로 중복된다.
   const pageTitle = title ? `${title} | ${siteConfig.name}` : siteConfig.name;
   const pageDescription = description || siteConfig.description;
   const pageUrl = `${siteConfig.url}${pathname}`;
@@ -196,6 +198,7 @@ export function generateWebsiteJsonLd() {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: siteConfig.name,
+    alternateName: siteConfig.alternateName,
     description: siteConfig.description,
     url: siteConfig.url,
     inLanguage: siteConfig.language,

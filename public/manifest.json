@@ -1,6 +1,6 @@
 {
-  "name": "요람일지 - 프론트엔드 개발자 포트폴리오 & 기술 블로그",
-  "short_name": "요람일지",
+  "name": "코다로프트 - 프론트엔드 개발자 포트폴리오 & 기술 블로그",
+  "short_name": "코다로프트",
   "description": "프론트엔드 개발자 준희의 기술 블로그입니다. React, Next.js, TypeScript 등 웹 개발 지식과 프로젝트 경험을 공유합니다.",
   "start_url": "/",
   "display": "standalone",
