@@ -1,10 +1,11 @@
-export const Logo = () => {
+/** 사이트 로고. OG 이미지·앱 아이콘(ImageResponse)에서도 쓰므로 훅과 className 을 쓰지 않는다. */
+export const Logo = ({ size = 44 }: { size?: number }) => {
   return (
     <svg
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      width="44"
-      height="44"
+      width={size}
+      height={size}
       viewBox="0 0 60 60"
     >
       <path

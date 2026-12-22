@@ -88,7 +88,7 @@ export default function ContactSection() {
         <motion.p
           variants={itemVariants}
           className="mt-12 text-sm text-dark-300 dark:text-dark-600">
-          ©2025 요람일지. All rights reserved.
+          ©2025 코다로프트. All rights reserved.
         </motion.p>
       </motion.div>
 

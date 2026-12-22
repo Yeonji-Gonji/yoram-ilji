@@ -82,10 +82,10 @@ export async function POST(request: NextRequest) {
 
     // Gmail SMTP를 통해 이메일 전송
     await transporter.sendMail({
-      from: `"요람일지 문의" <${appConfig.contactEmail}>`,
+      from: `"코다로프트 문의" <${appConfig.contactEmail}>`,
       to: appConfig.contactEmail, // 본인에게 전송
       replyTo: email, // 발신자 이메일로 답장 가능
-      subject: `[요람일지] ${subject}`,
+      subject: `[코다로프트] ${subject}`,
       html: `
         <!DOCTYPE html>
         <html lang="ko">
@@ -169,10 +169,10 @@ export async function POST(request: NextRequest) {
             <tr>
               <td style="padding: 24px; background-color: #f8f6f3; text-align: center; border-top: 1px solid #e5e1da;">
                 <p style="margin: 0 0 8px 0; font-size: 14px; color: #6b6864;">
-                  이 이메일은 <strong>요람일지</strong> 웹사이트에서 발송되었습니다.
+                  이 이메일은 <strong>코다로프트</strong> 웹사이트에서 발송되었습니다.
                 </p>
                 <p style="margin: 0; font-size: 12px; color: #8d8a85;">
-                  © ${new Date().getFullYear()} 요람일지. All rights reserved.
+                  © ${new Date().getFullYear()} 코다로프트. All rights reserved.
                 </p>
               </td>
             </tr>

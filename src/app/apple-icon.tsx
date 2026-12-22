@@ -1,3 +1,4 @@
+import { Logo } from '@/components/common/SvgIcons';
 import { ImageResponse } from 'next/og';
 
 export const runtime = 'edge';
@@ -19,18 +20,9 @@ export default async function Icon() {
         alignItems: 'center',
         justifyContent: 'center',
         background: 'linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%)',
-        fontFamily: 'sans-serif',
+        color: '#ffffff',
       }}>
-      <span
-        style={{
-          fontSize: 110,
-          fontWeight: 'bold',
-          background: 'linear-gradient(90deg, #ff675b, #ff8f85)',
-          backgroundClip: 'text',
-          color: 'transparent',
-        }}>
-        요
-      </span>
+      <Logo size={132} />
     </div>,
     {
       ...size,

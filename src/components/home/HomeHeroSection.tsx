@@ -21,7 +21,7 @@ export default function HomeHeroSection() {
             <br />
             프론트엔드 개발 기록,{' '}
             <br />
-            <span className="text-point">요람일지</span>
+            <span className="text-point">코다로프트</span>
           </h1>
 
           <p className="animate-hero-fade-up hero-delay-2 mx-auto mt-6 max-w-xl text-base leading-relaxed text-dark-500 motion-reduce:animate-none md:mx-0 md:text-lg dark:text-dark-400">
