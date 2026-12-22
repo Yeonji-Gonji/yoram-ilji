@@ -36,6 +36,10 @@ export const metadata: Metadata = {
     description:
       '프론트엔드 개발자 준희의 요람일지입니다. React, Next.js, TypeScript를 활용한 웹 개발 프로젝트와 기술 블로그를 확인하세요.',
     type: 'website',
+    // Next.js 는 openGraph 를 병합하지 않고 통째로 바꾸므로 layout 의 값을 다시 적는다.
+    url: siteConfig.url,
+    siteName: siteConfig.name,
+    locale: siteConfig.locale,
   },
 };
 
