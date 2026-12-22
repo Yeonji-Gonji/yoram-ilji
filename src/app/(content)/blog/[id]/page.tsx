@@ -28,10 +28,16 @@ import { notFound } from 'next/navigation';
 
 // dynamicParams 는 기본값(true)을 유지한다: 새로 발행한 글이 재배포 없이 요청 시점에 렌더되어야 한다.
 // 그래서 목록에 없는 ID 도 여기까지 오므로, 발행 여부는 getPublishedPost 로 매 렌더 다시 판별한다.
+/**
+ * 빌드에서 미리 만들 최근 글 수. 나머지는 첫 요청 때 만들어 ISR 로 캐시한다.
+ * 글이 늘어도 빌드의 Notion 호출 수와 시간이 함께 늘지 않게 하려는 값이다.
+ */
+const PRERENDERED_POST_COUNT = 30;
+
 export async function generateStaticParams() {
   const posts = await getBlogPosts();
 
-  return posts.map((post) => ({
+  return posts.slice(0, PRERENDERED_POST_COUNT).map((post) => ({
     id: post.id,
   }));
 }
