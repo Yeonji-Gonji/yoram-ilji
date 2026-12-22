@@ -136,7 +136,7 @@ describe('POST /api/send-email: 출처 검증', () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 
-  it.each(['http://localhost', 'https://yoramilji.kr'])(
+  it.each(['http://localhost', 'https://codaloft.com'])(
     '허용 출처(%s)에서 온 POST 는 그대로 받는다',
     async (origin) => {
       const res = await post(valid, { origin });

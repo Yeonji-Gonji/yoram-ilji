@@ -7,7 +7,7 @@
  */
 export const appConfig = {
   /** 사이트 기본 URL */
-  siteUrl: 'https://yoramilji.kr',
+  siteUrl: 'https://codaloft.com',
 
   /** 연락처 겸 Gmail 발신/수신 계정 (공개 값, 시크릿 아님) */
   contactEmail: 'juni940302@gmail.com',

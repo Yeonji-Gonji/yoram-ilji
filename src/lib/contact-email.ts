@@ -82,8 +82,8 @@ export function validateContactInput(body: unknown): ContactValidation {
 
 /** 폼이 실제로 올라오는 운영 도메인. */
 const ALLOWED_ORIGINS: readonly string[] = [
-  'https://yoramilji.kr',
-  'https://www.yoramilji.kr',
+  'https://codaloft.com',
+  'https://www.codaloft.com',
 ];
 
 /** 개발·프리뷰에서 쓰는 로컬 출처. 포트는 고정하지 않는다. */

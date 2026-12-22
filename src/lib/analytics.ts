@@ -49,8 +49,14 @@ export function normalizePath(path: string): string {
 /**
  * 조회수로 집계할 운영 호스트.
  * localhost와 Vercel 프리뷰 도메인의 트래픽이 사이트 조회수에 섞이지 않게 한다.
+ * 2026-12 이전 운영 도메인(yoramilji.kr)의 누적 조회수가 빠지지 않도록 예전 호스트도 함께 둔다.
  */
-export const PRODUCTION_HOSTS = ['yoramilji.kr', 'www.yoramilji.kr'] as const;
+export const PRODUCTION_HOSTS = [
+  'codaloft.com',
+  'www.codaloft.com',
+  'yoramilji.kr',
+  'www.yoramilji.kr',
+] as const;
 
 /** 경로별 누적 페이지뷰 조회 요청. 운영 호스트만 집계하도록 필터를 건다. */
 export function buildPageViewsReportRequest(
