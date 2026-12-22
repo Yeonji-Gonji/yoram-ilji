@@ -1,3 +1,4 @@
+import { isBuildPhase } from '@/lib/build-phase';
 import { siteConfig } from '@/lib/seo';
 import { getBlogPosts } from '@/services/notion.api';
 import { getNotionBlogTitle } from '@/utils/getResource';
@@ -38,13 +39,14 @@ function toItemXml(post: NotionPage): string {
   ].join('\n');
 }
 
-/** RSS 2.0 피드. Notion fetch 실패 시에도 빈 channel의 유효한 XML을 반환한다. */
+/** RSS 2.0 피드. 운영 중 Notion fetch 실패 시에도 빈 channel의 유효한 XML을 반환하고, 빌드에서는 실패로 끝낸다. */
 export async function GET() {
   let itemsXml = '';
   try {
     const posts = await getBlogPosts();
     itemsXml = posts.map(toItemXml).join('\n');
-  } catch {
+  } catch (error) {
+    if (isBuildPhase()) throw error;
     itemsXml = '';
   }
 

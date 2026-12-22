@@ -35,7 +35,7 @@ GOOGLE_PRIVATE_KEY=<GA4 Data API 서비스 계정 private_key>
 | `pnpm lint` | ESLint 검사 |
 | `pnpm exec tsc --noEmit` | TypeScript 타입 검사 |
 | `pnpm test` | vitest 단위테스트(`src/**/*.test.ts`) |
-| `pnpm build` | 프로덕션 빌드(Notion API 호출, 약 5~7분, 연속 실행 시 429 주의) |
+| `pnpm build` | 프로덕션 빌드(Notion API 호출, 429를 받으면 기다렸다가 이어서 진행) |
 
 ## CI/CD
 
@@ -62,7 +62,7 @@ GOOGLE_PRIVATE_KEY=<GA4 Data API 서비스 계정 private_key>
 
 근거와 세부 동작은 각 파일 머리 주석에 있습니다.
 
-- **Notion API 한도와 100건 페이지네이션**: 빌드는 `src/services/notion.client.ts`의 간격 제한·재시도와 정적 생성 워커 1개로 통합당 3 req/s 한도 아래를 유지합니다(`docs/adr/ADR-0001`). Notion 1회 쿼리 상한이 100건이므로 목록 조회는 반드시 `queryAllDataSourcePages`(`src/services/notion.api.ts`)를 통해 `has_more`·`next_cursor`를 끝까지 순회하며, Notion 클라이언트를 따로 만들지 않습니다.
+- **Notion API 한도와 100건 페이지네이션**: 빌드는 `src/services/notion.client.ts`의 간격 제한·재시도와 정적 생성 워커 1개로 통합당 3 req/s 한도 아래를 유지합니다(`docs/adr/ADR-0001`). 429를 받으면 `retry-after` 동안 모든 Notion 요청을 함께 멈춥니다. 블로그 상세는 최근 30개만 빌드에서 만들고 나머지는 첫 요청 때 만들어 캐시합니다. 빌드 중 글 목록 조회가 실패하면 글이 빠진 채 배포되지 않도록 빌드를 실패시킵니다. Notion 1회 쿼리 상한이 100건이므로 목록 조회는 반드시 `queryAllDataSourcePages`(`src/services/notion.api.ts`)를 통해 `has_more`·`next_cursor`를 끝까지 순회하며, Notion 클라이언트를 따로 만들지 않습니다.
 - **블로그 글 공개 기준 = `발행` 체크박스**: 글을 ID로 여는 모든 경로(상세 `/blog/[id]`·`generateMetadata`·`opengraph-image`·`/api/notion-image`의 `cover` 및 `block`)는 쿼리 필터가 걸리지 않으므로 `getPost` 대신 `getPublishedPost`(`src/services/notion.api.ts`)를 사용합니다. 판별은 `src/lib/blog-post-visibility.ts` 한 곳에 두고, 미발행·없는 ID·형식이 틀린 ID는 404를 반환합니다. 한도 초과·5xx는 404로 바꾸지 않아 재검증 중 일시 장애로 발행 글이 404로 캐시되는 일을 막습니다.
 - **Notion 이미지 프록시 제약**: Notion S3 임시 URL은 만료되므로 `/api/notion-image` 프록시를 거치고 직접 URL을 캐시하지 않습니다. 페이지 밖에서 읽히는 커버(`og:image`·`twitter:image`·JSON-LD)는 `getShareableCoverUrl`로 프록시 절대 URL을 사용합니다. `type=block`은 `pageId`와 `blockId`를 함께 넘겨 공개 여부와 최상위 블록 소속을 검증하며, 업스트림은 `https:`와 래스터 이미지 5종(`jpeg`·`png`·`webp`·`gif`·`avif`), 10MB, 10초 타임아웃만 허용합니다. 포트폴리오는 이 프록시를 쓰지 않습니다.
 - **`useSearchParams`와 SSR·ISR 경계**: `/blog`(`?search=`)와 `/portfolio`(`?category=`)에서 서버 `searchParams`를 읽으면 ISR 캐시가 해제(`no-store`)되고, 목록 전체를 `<Suspense>`로 감싸면 초기 HTML에서 링크가 사라집니다. `useSearchParams`만 읽는 최소 컴포넌트(`SearchParamsSync`, `CategoryParamsSync`)만 `<Suspense>`로 감싸는 구조를 유지합니다.

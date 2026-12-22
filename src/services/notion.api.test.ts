@@ -3,7 +3,7 @@ import {
   getPostsByCategory,
   getPublishedPosts,
 } from '@/services/notion.api';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Notion 은 호출하지 않는다. dataSources.query 만 바꿔 끼워 커서 순회를 재현한다.
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
@@ -36,6 +36,8 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('발행 글 목록 커서 순회', () => {
   it('100건 + 31건을 모두 합쳐 131건을 돌려준다', async () => {
@@ -98,6 +100,13 @@ describe('발행 글 목록 커서 순회', () => {
     query.mockRejectedValueOnce(new Error('rate_limited'));
 
     expect(await getBlogPosts()).toEqual([]);
+  });
+
+  it('빌드 중에는 조회 실패를 그대로 던진다', async () => {
+    vi.stubEnv('NEXT_PHASE', 'phase-production-build');
+    query.mockRejectedValueOnce(new Error('rate_limited'));
+
+    await expect(getBlogPosts()).rejects.toThrow('rate_limited');
   });
 
   it('두 번째 페이지에서 실패해도 빈 배열을 돌려준다', async () => {
