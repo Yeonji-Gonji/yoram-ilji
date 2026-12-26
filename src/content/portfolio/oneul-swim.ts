@@ -38,7 +38,7 @@ const item: PortfolioItem = {
   "color": "#6b6864",
   "featured": false,
   "github": "https://github.com/Yeonji-Gonji/oneul-swim-frontend",
-  "live": "https://oneul-swim.vercel.app",
+  "live": "https://swim.codaloft.com",
   "blocks": [
     {
       "type": "callout",
