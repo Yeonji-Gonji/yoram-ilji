@@ -16,8 +16,8 @@ const publicDir = path.resolve(import.meta.dirname, '../../../public');
 const EM_DASH = '\u2014';
 
 describe('포트폴리오 정본 데이터', () => {
-  it('발행 케이스 17건이 모두 로드되고 slug 가 유일하다', () => {
-    expect(portfolioItems).toHaveLength(17);
+  it('발행 케이스 16건이 모두 로드되고 slug 가 유일하다', () => {
+    expect(portfolioItems).toHaveLength(16);
     const slugs = portfolioItems.map((item) => item.id);
     expect(new Set(slugs).size).toBe(slugs.length);
     expect(slugs.every((slug) => /^[a-z0-9-]+$/.test(slug))).toBe(true);
@@ -114,14 +114,14 @@ describe('포트폴리오 조회 API', () => {
   });
 
   it('slug 로 메타를 찾고, 없는 slug 는 null 이다', async () => {
-    const meta = await getPortfolioBySlug('voidx-addon-sdk');
+    const meta = await getPortfolioBySlug('ai-agent-embed-sdk');
     expect(meta?.title).toBe('임베드형 AI 에이전트 SDK');
     expect(meta).not.toHaveProperty('blocks');
     expect(await getPortfolioBySlug('zzz-nonexistent-control')).toBeNull();
   });
 
   it('본문 블록은 slug 로 따로 가져오고, 없는 slug 는 빈 배열이다', async () => {
-    const blocks = await getPortfolioBlocks('voidx-addon-sdk');
+    const blocks = await getPortfolioBlocks('ai-agent-embed-sdk');
     expect(blocks.length).toBeGreaterThan(0);
     expect(await getPortfolioBlocks('zzz-nonexistent-control')).toEqual([]);
   });

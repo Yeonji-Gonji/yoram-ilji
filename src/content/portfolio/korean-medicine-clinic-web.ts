@@ -1,7 +1,7 @@
 import type { PortfolioItem } from '@/types/portfolio.type';
 
 const item: PortfolioItem = {
-  "id": "doctor-friends",
+  "id": "korean-medicine-clinic-web",
   "title": "GEO·AI 챗봇·CMS 기반 한의원 웹서비스",
   "subtitle": "병원 CMS 리뉴얼 PM · 프론트엔드 리드 및 SEO·GEO 구조 개선",
   "description": "33페이지·416개 섹션·6,263개 콘텐츠 블록 규모의 한의원 웹사이트와 CMS 리뉴얼에서 PM과 프론트엔드 개발을 겸임했습니다. 원고가 4단계 검증을 거쳐 CMS로 적재되는 파이프라인과 검증한 이미지를 재빌드 없이 승격하는 배포 체계를 만들고 시맨틱 구조·JSON-LD·동적 메타데이터를 내재화해 생성형 검색 인용 점수(외부 GEO 측정 동일 기준 57 → 61)와 구글 검색 일 노출(도메인 전환 한 달 뒤 전환 전의 3배 이상)을 끌어올렸습니다.",
@@ -32,8 +32,8 @@ const item: PortfolioItem = {
     "질환 상세 이미지 전송량 33.8MB에서 약 0.38MB",
     "진료과목 18개를 상위 메뉴 5개로 재편 · AI 답변 골든셋 54문항"
   ],
-  "thumbnail": "/portfolio/doctor-friends/cover.webp",
-  "coverImage": "/portfolio/doctor-friends/cover.webp",
+  "thumbnail": "/portfolio/korean-medicine-clinic-web/cover.webp",
+  "coverImage": "/portfolio/korean-medicine-clinic-web/cover.webp",
   "coverWidth": 1600,
   "coverHeight": 900,
   "color": "#6b6864",

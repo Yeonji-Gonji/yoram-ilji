@@ -1,7 +1,7 @@
 import type { PortfolioItem } from '@/types/portfolio.type';
 
 const item: PortfolioItem = {
-  "id": "voidx-addon-sdk",
+  "id": "ai-agent-embed-sdk",
   "title": "임베드형 AI 에이전트 SDK",
   "subtitle": "3채널 모노레포 아키텍처 전환과 무인 릴리즈 파이프라인",
   "description": "호스트 사이트에 script 한 줄로 삽입되는 서드파티 AI 에이전트 위젯 SDK입니다. UMD standalone · closed Shadow DOM · self-init 3중 격리로 호스트 충돌을 원천 차단하고 채널별로 갈라진 위젯 리포 4종을 단일 모노레포(앱 3 · 공용 패키지 3, 25.3k LOC, 단위 테스트 1,271건)와 이기종 백엔드 스트림 어댑터로 통합해 4개 CDN 경로 무인 발행과 카페24 유료앱 출시까지 완주했습니다.",
@@ -31,8 +31,8 @@ const item: PortfolioItem = {
     "번들 gzip 196KB · 스프라이트 245KB에서 8.4KB",
     "패션 쇼핑몰 데모 사이트 운영"
   ],
-  "thumbnail": "/portfolio/voidx-addon-sdk/cover.webp",
-  "coverImage": "/portfolio/voidx-addon-sdk/cover.webp",
+  "thumbnail": "/portfolio/ai-agent-embed-sdk/cover.webp",
+  "coverImage": "/portfolio/ai-agent-embed-sdk/cover.webp",
   "coverWidth": 1600,
   "coverHeight": 900,
   "color": "#6b6864",

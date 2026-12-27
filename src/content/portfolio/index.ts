@@ -1,12 +1,11 @@
 import type { PortfolioItem } from '@/types/portfolio.type';
-import voidxPayment from './voidx-payment';
-import voidxMainWeb from './voidx-main-web';
-import voidxAddonSdk from './voidx-addon-sdk';
+import aiAgentSaasWeb from './ai-agent-saas-web';
+import aiAgentEmbedSdk from './ai-agent-embed-sdk';
 import aiSearchVisibilityDashboard from './ai-search-visibility-dashboard';
 import booth3dWebapp from './booth-3d-webapp';
 import kmaLms from './kma-lms';
 import manil from './manil';
-import doctorFriends from './doctor-friends';
+import koreanMedicineClinicWeb from './korean-medicine-clinic-web';
 import aresaFe from './aresa-fe';
 import oneulSwim from './oneul-swim';
 import playlistToMp3 from './playlist-to-mp3';
@@ -22,14 +21,13 @@ import andbag from './andbag';
  * 케이스를 추가하면 같은 폴더에 파일을 만들고 이 배열에 끼워 넣습니다.
  */
 export const portfolioItems: PortfolioItem[] = [
-  voidxPayment,
-  voidxMainWeb,
-  voidxAddonSdk,
+  aiAgentSaasWeb,
+  aiAgentEmbedSdk,
   aiSearchVisibilityDashboard,
   booth3dWebapp,
   kmaLms,
   manil,
-  doctorFriends,
+  koreanMedicineClinicWeb,
   aresaFe,
   oneulSwim,
   playlistToMp3,
