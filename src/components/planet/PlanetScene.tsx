@@ -1,0 +1,1038 @@
+'use client';
+
+/**
+ * 작은 행성 장면. 지형, 바다, 건물, 소품, 캐릭터를 모두 코드로 만들어 그립니다.
+ *
+ * 둘러보기(tour)에서는 스크롤 위치에 맞춰 행성이 돌아 구역이 차례로 앞에 오고,
+ * 걷기(play)에서는 캐릭터가 입력대로 걷고 행성이 캐릭터를 따라 돕니다.
+ * 화면 쪽(PlanetExperience)과는 control 객체 하나로만 값을 주고받습니다.
+ */
+import { useFrame, useThree } from '@react-three/fiber';
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  AdditiveBlending,
+  BackSide,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  ConeGeometry,
+  DoubleSide,
+  IcosahedronGeometry,
+  Matrix4,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  Object3D,
+  Quaternion,
+  ShaderMaterial,
+  Vector3,
+  type Group,
+  type InstancedMesh,
+  type Mesh,
+  type PerspectiveCamera,
+} from 'three';
+import { createFbm, createRandom } from './noise';
+import {
+  ball,
+  buildBlocks,
+  buildBush,
+  buildCloud,
+  buildDome,
+  buildFlower,
+  buildLaunchPad,
+  buildLibrary,
+  buildLighthouse,
+  buildPalm,
+  buildPine,
+  buildPool,
+  buildPost,
+  buildRock,
+  buildRocketShip,
+  buildRoundTree,
+  buildSailboat,
+  buildShop,
+  buildStar,
+  buildWindmillBlades,
+  buildWindmillTower,
+  Kit,
+  PALETTE,
+  type Built,
+} from './kit';
+import Resident, { type ResidentMotion } from './Resident';
+import {
+  angleBetween,
+  frameAt,
+  frameQuaternion,
+  nearestSiteAngle,
+  PLANET_RADIUS,
+  scatter,
+  SEA_LEVEL,
+  SITE_HEIGHT,
+  SITES,
+  spotDir,
+  STAR_SPOTS,
+  surfaceRadius,
+  terrainHeight,
+  type Scatter,
+  type Site,
+  type SiteKind,
+} from './world';
+
+export interface PlanetControl {
+  /** 둘러보기 위치. 정수 n 이면 n 번째 구역 앞입니다. */
+  progress: number;
+  mode: 'tour' | 'play';
+  /** 걷기 입력. 오른쪽과 위쪽이 양수이고 크기는 1 이하입니다. */
+  moveX: number;
+  moveY: number;
+  hop: boolean;
+  /** 화면이 가로로 넓으면 참. 행성을 오른쪽으로 밀어 글 자리를 냅니다. */
+  wide: boolean;
+  collected: boolean[];
+  onCollect: (index: number) => void;
+  /** 걷기에서 캐릭터가 구역 건물 가까이 오거나 멀어지면 부릅니다. 가까운 곳이 없으면 -1 */
+  onNear: (index: number) => void;
+  /** 캐릭터를 이 방향으로 바로 옮깁니다. 동작 확인용이고 한 번 쓰면 비워집니다. */
+  warp: Vector3 | null;
+}
+
+interface PlanetSceneProps {
+  control: RefObject<PlanetControl>;
+  activeStop: number;
+  onSelectStop: (index: number) => void;
+}
+
+/** 지금 보는 구역이 놓이는 화면상의 자리(행성 위쪽, 카메라를 향해 기운 방향) */
+const ANCHOR = new Vector3(0, Math.sin(1.12), Math.cos(1.12));
+const CAMERA_AXIS = new Vector3(0, 0, 1);
+
+function stopQuaternion(s: Site): Quaternion {
+  const local = frameQuaternion(frameAt(s.dir, s.yaw));
+  const front = CAMERA_AXIS.clone()
+    .addScaledVector(ANCHOR, -CAMERA_AXIS.dot(ANCHOR))
+    .normalize()
+    .applyAxisAngle(ANCHOR, s.viewYaw);
+  const right = new Vector3().crossVectors(ANCHOR, front).normalize();
+  const world = new Quaternion().setFromRotationMatrix(
+    new Matrix4().makeBasis(right, ANCHOR, front),
+  );
+  return world.multiply(local.invert());
+}
+
+const STOP_QUATS = SITES.map(stopQuaternion);
+const STOP_SPOTS = SITES.map(spotDir);
+/** 첫 구역은 행성 전체를 멀리서 보고, 나머지는 가까이에서 봅니다. */
+const STOP_ZOOM = SITES.map((_, i) => (i === 0 ? 0 : 1));
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/* ------------------------------------------------------------------ 지형 */
+
+const tintFbm = createFbm(41, 2);
+
+function buildTerrain(): BufferGeometry {
+  const g = new IcosahedronGeometry(1, 30);
+  g.deleteAttribute('uv');
+  g.deleteAttribute('normal');
+  const pos = g.getAttribute('position');
+  const heights = new Float32Array(pos.count);
+  const dirs: Vector3[] = [];
+  const v = new Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    dirs.push(v.clone());
+    const h = terrainHeight(v);
+    heights[i] = h;
+    v.multiplyScalar(PLANET_RADIUS + h);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+
+  const sand = new Color('#F6E2B3');
+  const sandDark = new Color('#EBCB93');
+  const grassA = new Color('#63BA58');
+  const grassB = new Color('#8AD36A');
+  const grassHigh = new Color('#4CA356');
+  const rock = new Color('#958EB4');
+  const rockDark = new Color('#7F78A3');
+  const snow = new Color('#FBF8FF');
+  const seabed = new Color('#2C6FA8');
+  const shallow = new Color('#8FDCDA');
+  const yard = new Color('#EAD9B2');
+
+  const random = createRandom(97);
+  const colors = new Float32Array(pos.count * 3);
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  const centre = new Vector3();
+  const normal = new Vector3();
+  const out = new Color();
+
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    const h = (heights[i] + heights[i + 1] + heights[i + 2]) / 3;
+    centre.copy(a).add(b).add(c).normalize();
+    normal.copy(b).sub(a).cross(c.clone().sub(a)).normalize();
+    const steep = 1 - Math.abs(normal.dot(centre));
+    const tint = tintFbm(centre.x * 3.2, centre.y * 3.2, centre.z * 3.2) * 0.5 + 0.5;
+    const siteAngle = nearestSiteAngle(centre);
+
+    if (h < -0.012) out.copy(seabed).lerp(shallow, smoothstep(-0.15, -0.012, h));
+    else if (h < 0.026) out.copy(sand).lerp(sandDark, tint);
+    else if (siteAngle < 0.82) out.copy(yard);
+    else if (h > 0.3) out.copy(snow);
+    else if (h > 0.21 || (steep > 0.2 && h > 0.08)) out.copy(rock).lerp(rockDark, tint);
+    else {
+      out.copy(grassA).lerp(grassB, tint);
+      out.lerp(grassHigh, smoothstep(0.1, 0.2, h) * 0.8);
+    }
+    const shade = 0.955 + random() * 0.09;
+    for (let k = 0; k < 3; k++) {
+      colors[(i + k) * 3] = out.r * shade;
+      colors[(i + k) * 3 + 1] = out.g * shade;
+      colors[(i + k) * 3 + 2] = out.b * shade;
+    }
+  }
+  g.setAttribute('color', new BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+function Terrain() {
+  const geometry = useMemo(buildTerrain, []);
+  const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
+  return <mesh geometry={geometry} material={material} castShadow receiveShadow />;
+}
+
+function Ocean() {
+  const time = useMemo(() => ({ value: 0 }), []);
+  const geometry = useMemo(() => new IcosahedronGeometry(PLANET_RADIUS + SEA_LEVEL, 22), []);
+  const material = useMemo(() => {
+    const m = new MeshStandardMaterial({
+      color: '#3FA9DD',
+      roughness: 0.32,
+      metalness: 0.05,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.86,
+    });
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = time;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float wave = sin(position.x * 7.0 + uTime * 1.3) + sin(position.y * 8.0 + uTime * 1.1)
+            + cos(position.z * 6.0 + uTime * 0.9);
+          transformed += normalize(position) * wave * 0.0065;`,
+        );
+    };
+    return m;
+  }, [time]);
+  useFrame((_, delta) => {
+    time.value += delta;
+  });
+  return <mesh geometry={geometry} material={material} receiveShadow />;
+}
+
+function Atmosphere() {
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        side: BackSide,
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uColor: { value: new Color('#DCE6FF') } },
+        vertexShader: `
+          varying vec3 vNormal;
+          varying vec3 vView;
+          void main() {
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vNormal = normalize(normalMatrix * normal);
+            vView = normalize(-mv.xyz);
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: `
+          uniform vec3 uColor;
+          varying vec3 vNormal;
+          varying vec3 vView;
+          void main() {
+            float d = -dot(normalize(vNormal), normalize(vView));
+            float glow = smoothstep(0.0, 0.52, d);
+            gl_FragColor = vec4(uColor, glow * glow * 0.55);
+          }`,
+      }),
+    [],
+  );
+  return (
+    <mesh material={material} scale={PLANET_RADIUS * 1.2}>
+      <sphereGeometry args={[1, 48, 32]} />
+    </mesh>
+  );
+}
+
+/* ------------------------------------------------------------------ 소품 */
+
+function placeMatrix(dir: Vector3, radius: number, yaw: number, scale: number): Matrix4 {
+  const f = frameAt(dir, yaw);
+  return new Matrix4()
+    .makeBasis(f.right, f.up, f.front)
+    .scale(new Vector3(scale, scale, scale))
+    .setPosition(dir.clone().multiplyScalar(radius));
+}
+
+interface InstancesProps {
+  geometry: BufferGeometry;
+  items: Scatter[];
+  minScale: number;
+  maxScale: number;
+  tints?: string[];
+  sink?: number;
+}
+
+function Instances({ geometry, items, minScale, maxScale, tints, sink = 0.006 }: InstancesProps) {
+  const ref = useRef<InstancedMesh>(null);
+  const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const tintColors = tints?.map((t) => new Color(t));
+    items.forEach((item, i) => {
+      const scale = minScale + (maxScale - minScale) * item.a;
+      mesh.setMatrixAt(
+        i,
+        placeMatrix(
+          item.dir,
+          PLANET_RADIUS + item.height - sink,
+          item.b * Math.PI * 2,
+          scale,
+        ),
+      );
+      if (tintColors) mesh.setColorAt(i, tintColors[Math.floor(item.b * 997) % tintColors.length]);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [items, minScale, maxScale, tints]);
+  return (
+    <instancedMesh ref={ref} args={[geometry, material, items.length]} castShadow receiveShadow />
+  );
+}
+
+const forestFbm = createFbm(53, 2);
+const forest = (d: Vector3) => forestFbm(d.x * 2.4, d.y * 2.4, d.z * 2.4);
+
+function Decor() {
+  const data = useMemo(() => {
+    return {
+      trees: scatter(3, 170, (d, h, s) => h > 0.04 && h < 0.16 && s > 1.2 && forest(d) > -0.12),
+      pines: scatter(5, 90, (d, h, s) => h > 0.1 && h < 0.24 && s > 1.3),
+      palms: scatter(7, 46, (d, h, s) => h > 0.008 && h < 0.04 && s > 1.05),
+      rocks: scatter(9, 70, (d, h, s) => (h > 0.18 || (h > -0.01 && h < 0.02)) && s > 1.1),
+      bushes: scatter(13, 110, (d, h, s) => h > 0.035 && h < 0.22 && s > 0.95),
+      flowers: scatter(17, 260, (d, h, s) => h > 0.035 && h < 0.17 && s > 0.9 && forest(d) < 0.1),
+    };
+  }, []);
+  const geo = useMemo(
+    () => ({
+      tree: buildRoundTree(),
+      pine: buildPine(),
+      palm: buildPalm(),
+      rock: buildRock(),
+      bush: buildBush(),
+      flower: buildFlower(),
+    }),
+    [],
+  );
+  const flowerTints = useMemo(() => ['#FFFFFF', '#FFD166', '#F7A8C0', '#FF8FA3', '#FFF3B0'], []);
+  const leafTints = useMemo(() => ['#FFFFFF', '#F1FFE4', '#E2F7D5', '#FFF6D8'], []);
+  return (
+    <>
+      <Instances geometry={geo.tree} items={data.trees} minScale={0.85} maxScale={1.55} tints={leafTints} />
+      <Instances geometry={geo.pine} items={data.pines} minScale={0.8} maxScale={1.5} />
+      <Instances geometry={geo.palm} items={data.palms} minScale={0.9} maxScale={1.4} />
+      <Instances geometry={geo.rock} items={data.rocks} minScale={0.6} maxScale={1.7} />
+      <Instances geometry={geo.bush} items={data.bushes} minScale={0.7} maxScale={1.3} tints={leafTints} />
+      <Instances
+        geometry={geo.flower}
+        items={data.flowers}
+        minScale={0.8}
+        maxScale={1.4}
+        tints={flowerTints}
+        sink={0}
+      />
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ 건물 */
+
+const BUILDERS: Record<SiteKind, () => Built> = {
+  rocket: buildLaunchPad,
+  lighthouse: buildLighthouse,
+  shop: buildShop,
+  blocks: buildBlocks,
+  dome: buildDome,
+  pool: buildPool,
+  library: buildLibrary,
+  post: buildPost,
+};
+
+function useShared() {
+  return useMemo(
+    () => ({
+      solid: new MeshLambertMaterial({ vertexColors: true }),
+      glow: new MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+    }),
+    [],
+  );
+}
+
+function LighthouseBeam() {
+  const ref = useRef<Group>(null);
+  const geometry = useMemo(() => {
+    const g = new ConeGeometry(0.11, 1.15, 16, 1, true);
+    g.translate(0, -0.575, 0);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, []);
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        side: DoubleSide,
+        uniforms: { uColor: { value: new Color('#FFF1B8') } },
+        vertexShader: `
+          varying float vAlong;
+          void main() {
+            vAlong = position.z / 1.15;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: `
+          uniform vec3 uColor;
+          varying float vAlong;
+          void main() {
+            float fade = pow(1.0 - clamp(vAlong, 0.0, 1.0), 1.6);
+            gl_FragColor = vec4(uColor, fade * 0.16);
+          }`,
+      }),
+    [],
+  );
+  useFrame((_, delta) => {
+    if (ref.current) ref.current.rotation.y += delta * 0.9;
+  });
+  return (
+    <group ref={ref} position={[0, 0.478, 0]}>
+      <mesh geometry={geometry} material={material} rotation={[-0.05, 0, 0]} />
+      <mesh geometry={geometry} material={material} rotation={[-0.05, Math.PI, 0]} />
+    </group>
+  );
+}
+
+/** 누르면 날아올랐다 돌아오는 로켓 */
+function RocketShip({ materials }: { materials: ReturnType<typeof useShared> }) {
+  const built = useMemo(buildRocketShip, []);
+  const ship = useRef<Group>(null);
+  const flame = useRef<Mesh>(null);
+  const launchedAt = useRef(-1);
+  const flameGeo = useMemo(() => {
+    const g = new ConeGeometry(0.05, 0.22, 8);
+    g.rotateX(Math.PI);
+    g.translate(0, -0.11, 0);
+    return g;
+  }, []);
+  const flameMat = useMemo(
+    () => new MeshBasicMaterial({ color: '#FFB347', transparent: true, opacity: 0.95, toneMapped: false }),
+    [],
+  );
+  useFrame(({ clock }) => {
+    if (!ship.current || !flame.current) return;
+    const t = clock.elapsedTime;
+    let lift = 0;
+    let burn = 0;
+    if (launchedAt.current === -2) launchedAt.current = t;
+    if (launchedAt.current >= 0) {
+      const p = (t - launchedAt.current) / 5.2;
+      if (p >= 1) launchedAt.current = -1;
+      else if (p < 0.5) {
+        const u = p / 0.5;
+        lift = u * u * 2.6;
+        burn = 1;
+      } else {
+        const u = (p - 0.5) / 0.5;
+        lift = (1 - u) * (1 - u) * 2.6;
+        burn = u > 0.6 ? 1 : 0.25;
+      }
+    }
+    ship.current.position.y = 0.05 + lift;
+    ship.current.rotation.y = lift * 1.4;
+    ship.current.position.x = Math.sin(t * 40) * 0.0025 * burn;
+    flame.current.visible = burn > 0;
+    flame.current.scale.set(1, burn * (0.8 + Math.sin(t * 50) * 0.2), 1);
+  });
+  return (
+    <group
+      ref={ship}
+      position={[0, 0.05, 0]}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (launchedAt.current === -1) launchedAt.current = -2;
+      }}
+    >
+      <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />
+      {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
+      <mesh ref={flame} geometry={flameGeo} material={flameMat} position={[0, 0.09, 0]} visible={false} />
+    </group>
+  );
+}
+
+interface SiteBuildingProps {
+  site: Site;
+  index: number;
+  active: boolean;
+  materials: ReturnType<typeof useShared>;
+  onSelect: (index: number) => void;
+}
+
+function SiteBuilding({ site, index, active, materials, onSelect }: SiteBuildingProps) {
+  const built = useMemo(() => BUILDERS[site.kind](), [site.kind]);
+  const matrix = useMemo(
+    () => placeMatrix(site.dir, PLANET_RADIUS + SITE_HEIGHT, site.yaw, 1),
+    [site],
+  );
+  const inner = useRef<Group>(null);
+  const marker = useRef<Mesh>(null);
+  const [hovered, setHovered] = useState(false);
+  const pop = useRef(1);
+  useFrame(({ clock }, delta) => {
+    if (!inner.current) return;
+    const target = hovered ? 1.06 : 1;
+    pop.current += (target - pop.current) * (1 - Math.exp(-delta * 12));
+    inner.current.scale.setScalar(pop.current);
+    if (marker.current) {
+      marker.current.visible = active;
+      marker.current.position.y = MARKER_HEIGHT[site.kind] + Math.sin(clock.elapsedTime * 2.4) * 0.025;
+      marker.current.rotation.y = clock.elapsedTime * 1.6;
+    }
+  });
+  return (
+    <group matrix={matrix} matrixAutoUpdate={false}>
+      <group
+        ref={inner}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(index);
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHovered(true);
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          setHovered(false);
+          document.body.style.cursor = '';
+        }}
+      >
+        <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />
+        {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
+        {site.kind === 'rocket' && <RocketShip materials={materials} />}
+      </group>
+      {site.kind === 'lighthouse' && <LighthouseBeam />}
+      <mesh ref={marker} visible={false} material={MARKER_MATERIAL}>
+        <octahedronGeometry args={[0.035, 0]} />
+      </mesh>
+    </group>
+  );
+}
+
+const MARKER_MATERIAL = new MeshBasicMaterial({ color: '#FFE27A', toneMapped: false });
+const MARKER_HEIGHT: Record<SiteKind, number> = {
+  rocket: 0.72,
+  lighthouse: 0.72,
+  shop: 0.5,
+  blocks: 0.6,
+  dome: 0.38,
+  pool: 0.3,
+  library: 0.48,
+  post: 0.48,
+};
+
+/* ------------------------------------------------------------------ 하늘과 움직이는 것 */
+
+function Clouds() {
+  const clouds = useMemo(() => {
+    const random = createRandom(71);
+    return Array.from({ length: 9 }, (_, i) => {
+      const axis = new Vector3(random() - 0.5, random() * 1.6 + 0.4, random() - 0.5).normalize();
+      const start = new Vector3(random() - 0.5, random() - 0.5, random() - 0.5);
+      start.addScaledVector(axis, -start.dot(axis)).normalize();
+      return {
+        axis,
+        start,
+        speed: 0.02 + random() * 0.035,
+        altitude: 0.9 + random() * 0.35,
+        scale: 0.6 + random() * 0.55,
+        phase: random() * Math.PI * 2,
+        geometry: buildCloud(i),
+      };
+    });
+  }, []);
+  const material = useMemo(
+    () => new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.96 }),
+    [],
+  );
+  const refs = useRef<Array<Group | null>>([]);
+  const dir = useMemo(() => new Vector3(), []);
+  useFrame(({ clock }) => {
+    clouds.forEach((cloud, i) => {
+      const g = refs.current[i];
+      if (!g) return;
+      dir.copy(cloud.start).applyAxisAngle(cloud.axis, cloud.phase + clock.elapsedTime * cloud.speed);
+      const f = frameAt(dir, cloud.phase);
+      g.matrix
+        .makeBasis(f.right, f.up, f.front)
+        .scale(new Vector3(cloud.scale, cloud.scale, cloud.scale))
+        .setPosition(dir.multiplyScalar(PLANET_RADIUS + cloud.altitude));
+      g.matrixWorldNeedsUpdate = true;
+    });
+  });
+  return (
+    <>
+      {clouds.map((cloud, i) => (
+        <group
+          key={i}
+          ref={(g) => {
+            refs.current[i] = g;
+          }}
+          matrixAutoUpdate={false}
+        >
+          <mesh geometry={cloud.geometry} material={material} castShadow />
+        </group>
+      ))}
+    </>
+  );
+}
+
+function Windmill({ materials }: { materials: ReturnType<typeof useShared> }) {
+  const spot = useMemo(
+    () => scatter(23, 1, (d, h, s) => h > 0.09 && h < 0.17 && s > 2.2)[0],
+    [],
+  );
+  const tower = useMemo(buildWindmillTower, []);
+  const blades = useMemo(buildWindmillBlades, []);
+  const spin = useRef<Mesh>(null);
+  useFrame((_, delta) => {
+    if (spin.current) spin.current.rotation.z -= delta * 1.1;
+  });
+  if (!spot) return null;
+  return (
+    <group
+      matrix={placeMatrix(spot.dir, PLANET_RADIUS + spot.height - 0.01, 0.6, 1.25)}
+      matrixAutoUpdate={false}
+    >
+      <mesh geometry={tower} material={materials.solid} castShadow receiveShadow />
+      <mesh ref={spin} geometry={blades} material={materials.solid} position={[0, 0.22, 0.085]} castShadow />
+    </group>
+  );
+}
+
+function Sailboat({ materials }: { materials: ReturnType<typeof useShared> }) {
+  const spot = useMemo(() => scatter(31, 1, (d, h, s) => h < -0.13 && s > 2.6)[0], []);
+  const geometry = useMemo(buildSailboat, []);
+  const ref = useRef<Group>(null);
+  const dir = useMemo(() => new Vector3(), []);
+  const side = useMemo(() => (spot ? frameAt(spot.dir).right.clone() : new Vector3(1, 0, 0)), [spot]);
+  useFrame(({ clock }) => {
+    if (!ref.current || !spot) return;
+    const a = clock.elapsedTime * 0.12;
+    dir.copy(spot.dir).applyAxisAngle(side, 0.09).applyAxisAngle(spot.dir, a);
+    const f = frameAt(dir, 0);
+    const front = new Vector3().crossVectors(spot.dir, dir).normalize();
+    const right = new Vector3().crossVectors(f.up, front).normalize();
+    const bob = Math.sin(clock.elapsedTime * 1.8) * 0.006;
+    ref.current.matrix
+      .makeBasis(right, f.up, front)
+      .scale(new Vector3(1.5, 1.5, 1.5))
+      .setPosition(dir.multiplyScalar(PLANET_RADIUS + SEA_LEVEL + bob));
+    ref.current.matrixWorldNeedsUpdate = true;
+  });
+  if (!spot) return null;
+  return (
+    <group ref={ref} matrixAutoUpdate={false}>
+      <mesh geometry={geometry} material={materials.solid} castShadow />
+    </group>
+  );
+}
+
+function Moon() {
+  const ref = useRef<Group>(null);
+  const geometry = useMemo(() => {
+    const k = new Kit();
+    k.addFaces(ball(0.2, 1), ['#EFEAF8', '#D9D2EA', '#C8BFE0'], (f) => (f * 5) % 3);
+    return k.build();
+  }, []);
+  const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
+  useFrame(({ clock }) => {
+    if (!ref.current) return;
+    const a = clock.elapsedTime * 0.05 + 0.9;
+    ref.current.position.set(Math.cos(a) * 5.2, 3.1 + Math.sin(a * 0.7) * 0.4, -5.5 + Math.sin(a) * 1.2);
+    ref.current.rotation.y = clock.elapsedTime * 0.2;
+  });
+  return (
+    <group ref={ref}>
+      <mesh geometry={geometry} material={material} />
+    </group>
+  );
+}
+
+function SkyStars() {
+  const geometry = useMemo(() => {
+    const random = createRandom(5);
+    const count = 420;
+    const data = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const y = 0.12 + random() * 0.88;
+      const phi = random() * Math.PI * 2;
+      const r = Math.sqrt(1 - y * y);
+      data[i * 3] = r * Math.cos(phi) * 40;
+      data[i * 3 + 1] = y * 40;
+      data[i * 3 + 2] = r * Math.sin(phi) * 40 - 8;
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(data, 3));
+    return g;
+  }, []);
+  return (
+    <points geometry={geometry}>
+      <pointsMaterial color="#FFFFFF" size={2} sizeAttenuation={false} transparent opacity={0.75} depthWrite={false} />
+    </points>
+  );
+}
+
+function StarPickups({ control }: { control: RefObject<PlanetControl> }) {
+  const geometry = useMemo(buildStar, []);
+  const material = useMemo(() => new MeshBasicMaterial({ color: '#FFE27A', toneMapped: false }), []);
+  const refs = useRef<Array<Object3D | null>>([]);
+  const bases = useMemo(
+    () => STAR_SPOTS.map((d) => ({ dir: d, frame: frameAt(d), radius: surfaceRadius(d) + 0.17 })),
+    [],
+  );
+  const scale = useMemo(() => new Vector3(), []);
+  useFrame(({ clock }) => {
+    const collected = control.current?.collected ?? [];
+    bases.forEach((base, i) => {
+      const o = refs.current[i];
+      if (!o) return;
+      o.visible = !collected[i];
+      if (!o.visible) return;
+      const t = clock.elapsedTime * 1.6 + i;
+      const front = base.frame.front.clone().applyAxisAngle(base.frame.up, t);
+      const right = new Vector3().crossVectors(base.frame.up, front);
+      const s = 1 + Math.sin(t * 1.7) * 0.08;
+      o.matrix
+        .makeBasis(right, base.frame.up, front)
+        .scale(scale.set(s, s, s))
+        .setPosition(base.dir.clone().multiplyScalar(base.radius + Math.sin(t) * 0.02));
+      o.matrixWorldNeedsUpdate = true;
+    });
+  });
+  return (
+    <>
+      {bases.map((_, i) => (
+        <mesh
+          key={i}
+          ref={(o) => {
+            refs.current[i] = o;
+          }}
+          geometry={geometry}
+          material={material}
+          matrixAutoUpdate={false}
+        />
+      ))}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ 장면 전체 */
+
+const VIEW_UP = new Vector3(0, 1, -0.35);
+
+export default function PlanetScene({ control, activeStop, onSelectStop }: PlanetSceneProps) {
+  const materials = useShared();
+  const planet = useRef<Group>(null);
+  const resident = useRef<Group>(null);
+  const motion = useRef<ResidentMotion>({ speed: 0, onWater: false, hopStart: -1, waveStart: -1 });
+  const { camera, size } = useThree();
+
+  const state = useMemo(
+    () => ({
+      local: STOP_SPOTS[0].clone(),
+      heading: frameAt(STOP_SPOTS[0]).front.clone(),
+      look: new Vector3(0, 0.2, 0),
+      offsetX: 0,
+      offsetY: 0,
+      wasMoving: false,
+      ready: false,
+      near: -1,
+      born: -1,
+    }),
+    [],
+  );
+
+  const tmp = useMemo(
+    () => ({
+      q: new Quaternion(),
+      qInv: new Quaternion(),
+      target: new Quaternion(),
+      step: new Quaternion(),
+      identity: new Quaternion(),
+      cur: new Vector3(),
+      axis: new Vector3(),
+      move: new Vector3(),
+      fwd: new Vector3(),
+      right: new Vector3(),
+      next: new Vector3(),
+      want: new Vector3(),
+      camPos: new Vector3(),
+      look: new Vector3(),
+      up: new Vector3(),
+      basis: new Matrix4(),
+    }),
+    [],
+  );
+
+  useFrame(({ clock }, delta) => {
+    const ctrl = control.current;
+    const p = planet.current;
+    const r = resident.current;
+    if (!ctrl || !p || !r) return;
+    const dt = Math.min(delta, 0.05);
+    const t = clock.elapsedTime;
+    const last = SITES.length - 1;
+    const progress = Math.min(last, Math.max(0, ctrl.progress));
+    const i0 = Math.min(last - 1, Math.floor(progress));
+    const frac = smoothstep(0.12, 0.88, progress - i0);
+    const play = ctrl.mode === 'play';
+
+    if (!state.ready) {
+      p.quaternion.copy(STOP_QUATS[Math.round(progress)]);
+      state.local.copy(STOP_SPOTS[Math.round(progress)]);
+      state.ready = true;
+    }
+
+    if (ctrl.warp) {
+      state.local.copy(ctrl.warp).normalize();
+      ctrl.warp = null;
+    }
+
+    let moving = false;
+    let pace = 0;
+
+    if (!play) {
+      // 행성: 스크롤 위치에 맞는 방향으로 부드럽게 돕니다.
+      tmp.target.copy(STOP_QUATS[i0]).slerp(STOP_QUATS[i0 + 1], frac);
+      const sway = Math.max(0, 1 - progress * 2);
+      if (sway > 0) {
+        tmp.step.setFromAxisAngle(ANCHOR, Math.sin(t * 0.22) * 0.5 * sway);
+        tmp.target.premultiply(tmp.step);
+      }
+      p.quaternion.slerp(tmp.target, 1 - Math.exp(-dt * 4.2));
+
+      // 캐릭터: 지금 구역의 건물 앞으로 걸어갑니다.
+      const goal = STOP_SPOTS[Math.round(progress)];
+      const gap = angleBetween(state.local, goal);
+      if (gap > 0.006) {
+        const speed = Math.min(2.8, Math.max(0.32, gap * 1.9));
+        const stepAngle = Math.min(gap, speed * dt);
+        tmp.axis.crossVectors(state.local, goal).normalize();
+        state.local.applyAxisAngle(tmp.axis, stepAngle).normalize();
+        tmp.want.crossVectors(tmp.axis, state.local).normalize();
+        moving = true;
+        pace = Math.min(1, speed / 0.9);
+      } else {
+        // 도착하면 카메라 쪽을 봅니다.
+        tmp.qInv.copy(p.quaternion).invert();
+        tmp.want.copy(CAMERA_AXIS).applyQuaternion(tmp.qInv);
+        tmp.want.addScaledVector(state.local, -tmp.want.dot(state.local)).normalize();
+      }
+    } else {
+      tmp.cur.copy(state.local).applyQuaternion(p.quaternion);
+      const mx = ctrl.moveX;
+      const my = ctrl.moveY;
+      const strength = Math.min(1, Math.hypot(mx, my));
+      tmp.qInv.copy(p.quaternion).invert();
+      if (strength > 0.08) {
+        tmp.fwd.copy(VIEW_UP).addScaledVector(tmp.cur, -VIEW_UP.dot(tmp.cur)).normalize();
+        tmp.right.crossVectors(tmp.fwd, tmp.cur).normalize();
+        tmp.move.copy(tmp.fwd).multiplyScalar(my).addScaledVector(tmp.right, mx).normalize();
+        tmp.axis.crossVectors(tmp.cur, tmp.move).normalize();
+        tmp.next.copy(tmp.cur).applyAxisAngle(tmp.axis, 0.42 * strength * dt);
+        tmp.next.applyQuaternion(tmp.qInv).normalize();
+        const blocked = SITES.some((s) => angleBetween(tmp.next, s.dir) < s.radius * 0.6);
+        if (!blocked) state.local.copy(tmp.next);
+        tmp.want.copy(tmp.move).applyQuaternion(tmp.qInv);
+        tmp.want.addScaledVector(state.local, -tmp.want.dot(state.local)).normalize();
+        moving = !blocked;
+        pace = strength;
+      } else {
+        tmp.want.copy(state.heading);
+      }
+      // 행성: 캐릭터가 늘 같은 자리에 보이도록 따라 돕니다.
+      tmp.cur.copy(state.local).applyQuaternion(p.quaternion);
+      tmp.step.setFromUnitVectors(tmp.cur, ANCHOR);
+      tmp.step.slerp(tmp.identity, Math.exp(-dt * 5));
+      p.quaternion.premultiply(tmp.step);
+
+      // 가까운 건물
+      let near = -1;
+      for (let i = 0; i < SITES.length; i++) {
+        if (angleBetween(state.local, SITES[i].dir) < SITES[i].radius * 1.35) near = i;
+      }
+      if (near !== state.near) {
+        state.near = near;
+        ctrl.onNear(near);
+      }
+
+      // 별 조각
+      for (let i = 0; i < STAR_SPOTS.length; i++) {
+        if (!ctrl.collected[i] && angleBetween(state.local, STAR_SPOTS[i]) < 0.075) {
+          ctrl.collected[i] = true;
+          ctrl.onCollect(i);
+          motion.current.hopStart = t;
+        }
+      }
+    }
+
+    if (!play && state.near !== -1) {
+      state.near = -1;
+      ctrl.onNear(-1);
+    }
+
+    if (ctrl.hop) {
+      ctrl.hop = false;
+      if (motion.current.hopStart < 0) motion.current.hopStart = t;
+    }
+    if (!moving && state.wasMoving && !play) motion.current.waveStart = t;
+    state.wasMoving = moving;
+
+    // 캐릭터의 자리와 방향
+    if (tmp.want.lengthSq() > 0.5) {
+      state.heading.lerp(tmp.want, 1 - Math.exp(-dt * 9));
+    }
+    state.heading.addScaledVector(state.local, -state.heading.dot(state.local)).normalize();
+    const height = terrainHeight(state.local);
+    motion.current.onWater = height < SEA_LEVEL - 0.004;
+    motion.current.speed = moving ? pace : 0;
+    tmp.up.copy(state.local).applyQuaternion(p.quaternion);
+    tmp.fwd.copy(state.heading).applyQuaternion(p.quaternion);
+    tmp.right.crossVectors(tmp.up, tmp.fwd).normalize();
+    tmp.basis.makeBasis(tmp.right, tmp.up, tmp.fwd);
+    if (state.born < 0) state.born = t;
+    const grow = Math.min(1, (t - state.born) / 1.2);
+    const k = grow - 1;
+    const pop = grow >= 1 ? 1 : 1 + 2.4 * k * k * k + 1.4 * k * k;
+    p.scale.setScalar(Math.max(0.001, pop));
+    r.scale.setScalar(Math.max(0.001, pop));
+    r.quaternion.setFromRotationMatrix(tmp.basis);
+    r.position.copy(tmp.up).multiplyScalar((PLANET_RADIUS + Math.max(height, SEA_LEVEL)) * pop);
+
+    // 카메라
+    const zoom = play ? 1 : STOP_ZOOM[i0] + (STOP_ZOOM[i0 + 1] - STOP_ZOOM[i0]) * frac;
+    const surface = PLANET_RADIUS + SITE_HEIGHT;
+    const portrait = size.width < size.height;
+    if (play) {
+      tmp.look.copy(ANCHOR).multiplyScalar(surface + 0.12);
+      tmp.camPos.copy(tmp.look).add(tmp.want.set(0, 0.62, portrait ? 3.5 : 2.7));
+    } else {
+      tmp.look.copy(ANCHOR).multiplyScalar(surface + 0.1).multiplyScalar(zoom);
+      tmp.look.y += (1 - zoom) * 0.1;
+      const far = portrait ? 19.5 : 10.5;
+      const near = portrait ? 4.6 : 3.5;
+      tmp.camPos.set(0, 1.1 * (1 - zoom), far * (1 - zoom));
+      tmp.camPos.addScaledVector(tmp.want.set(0, 0.5, near), zoom).add(tmp.look);
+    }
+    const ease = 1 - Math.exp(-dt * 3.6);
+    camera.position.lerp(tmp.camPos, ease);
+    state.look.lerp(tmp.look, ease);
+    camera.lookAt(state.look);
+
+    // 글이 놓이는 쪽을 비우도록 그림을 옆이나 위로 밉니다.
+    const wantX = play ? 0 : ctrl.wide ? -0.16 : 0;
+    const wantY = play ? 0 : ctrl.wide ? 0 : 0.14 + 0.06 * zoom;
+    state.offsetX += (wantX - state.offsetX) * ease;
+    state.offsetY += (wantY - state.offsetY) * ease;
+    (camera as PerspectiveCamera).setViewOffset(
+      size.width,
+      size.height,
+      state.offsetX * size.width,
+      state.offsetY * size.height,
+      size.width,
+      size.height,
+    );
+  });
+
+  return (
+    <>
+      <hemisphereLight args={['#CBD4FF', '#F4AD7C', 1.55]} />
+      <directionalLight
+        position={[-5.5, 7.5, 6]}
+        intensity={2.7}
+        color="#FFE9CC"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-3.3}
+        shadow-camera-right={3.3}
+        shadow-camera-top={3.3}
+        shadow-camera-bottom={-3.3}
+        shadow-camera-near={2}
+        shadow-camera-far={24}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.02}
+        shadow-radius={2.2}
+      />
+      <directionalLight position={[6, 1.5, -6]} intensity={0.9} color="#93A4FF" />
+
+      <SkyStars />
+      <Moon />
+
+      <group ref={planet}>
+        <Terrain />
+        <Ocean />
+        <Atmosphere />
+        <Decor />
+        <Clouds />
+        <Windmill materials={materials} />
+        <Sailboat materials={materials} />
+        <StarPickups control={control} />
+        {SITES.map((s, i) => (
+          <SiteBuilding
+            key={s.id}
+            site={s}
+            index={i}
+            active={i === activeStop}
+            materials={materials}
+            onSelect={onSelectStop}
+          />
+        ))}
+      </group>
+
+      <Resident
+        rootRef={resident}
+        motion={motion}
+        onClick={() => {
+          if (control.current) control.current.hop = true;
+        }}
+      />
+    </>
+  );
+}
+
