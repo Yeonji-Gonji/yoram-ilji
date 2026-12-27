@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와이어프레임: 찾을 수 없는 페이지</title>
+<style>
+:root { --navy:#2B2D5B; --deep:#1B1A4A; --cream:#FFF8EE; --paper:#FFFFFF; --yellow:#FFD166; --coral:#D8553F; --ink:#4A4C78; --line:#E8DFCF; --soft:#F4EBDB; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif; color:var(--navy); background:var(--cream); line-height:1.65; font-size:16px; }
+a { color:inherit; }
+h1,h2,h3,p,ul,ol { margin:0; }
+ul,ol { padding:0; list-style:none; }
+.wf-note { background:#FFF3C4; border-bottom:1px solid #E6CF7A; color:#5B4A00; font-size:13px; padding:9px 20px; }
+.wf-note b { font-weight:700; }
+.draft { outline:2px dashed #E0A800; outline-offset:4px; border-radius:4px; }
+.site-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 32px; border-bottom:1px solid var(--line); background:var(--cream); }
+.brand { font-weight:800; letter-spacing:.14em; font-size:14px; color:var(--coral); text-decoration:none; }
+.menu { display:flex; gap:6px; font-size:14.5px; font-weight:600; }
+.menu a { text-decoration:none; padding:7px 13px; border-radius:999px; color:var(--ink); }
+.menu a.on { background:var(--navy); color:var(--cream); }
+.menu a.planet { background:var(--yellow); color:var(--navy); }
+.site-foot { margin-top:72px; border-top:1px solid var(--line); padding:26px 32px 40px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; font-size:13.5px; color:var(--ink); }
+.site-foot a { margin-left:16px; }
+.wrap { max-width:1040px; margin:0 auto; padding:48px 32px 0; }
+.narrow { max-width:760px; }
+.eyebrow { font-size:12.5px; font-weight:800; letter-spacing:.12em; color:var(--coral); }
+.title { font-size:38px; line-height:1.25; font-weight:800; margin-top:8px; }
+.lead { font-size:17.5px; color:var(--ink); margin-top:12px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.chip { font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:999px; background:var(--soft); color:var(--ink); }
+.chip.on { background:var(--navy); color:var(--cream); }
+.chip.star { background:var(--yellow); color:var(--navy); }
+.btn { display:inline-block; font-weight:700; font-size:14.5px; text-decoration:none; padding:10px 18px; border-radius:999px; background:var(--navy); color:var(--cream); border:0; }
+.btn.ghost { background:transparent; color:var(--navy); box-shadow:inset 0 0 0 1.5px var(--navy); }
+.btn.sun { background:var(--yellow); color:var(--navy); }
+.grid { display:grid; gap:20px; }
+.g3 { grid-template-columns:repeat(3,1fr); }
+.g2 { grid-template-columns:repeat(2,1fr); }
+.card { background:var(--paper); border:1px solid var(--line); border-radius:20px; overflow:hidden; }
+.card .pad { padding:16px 18px 18px; }
+.cover { background:repeating-linear-gradient(135deg,#EFE5D3 0 12px,#F6EEDF 12px 24px); aspect-ratio:16/10; display:flex; align-items:center; justify-content:center; font-size:12.5px; color:#8B8061; }
+.card h3 { font-size:17.5px; line-height:1.35; }
+.card p { font-size:14px; color:var(--ink); margin-top:4px; }
+.meta { font-size:13px; color:var(--ink); }
+.field { display:block; margin-top:12px; font-size:13.5px; font-weight:700; }
+.field span.box { display:block; margin-top:5px; border:1.5px solid #CFC5B2; border-radius:12px; background:#fff; padding:10px 12px; font-weight:400; color:#8B8061; font-size:14.5px; }
+.field span.box.tall { min-height:96px; }
+.field .err { display:block; color:#B3261E; font-weight:600; font-size:12.5px; margin-top:4px; }
+.state { margin-top:28px; padding:18px 20px; border:1.5px dashed #BDB39E; border-radius:16px; background:#FFFDF8; }
+.state > .label { font-size:12px; font-weight:800; color:#8B6F00; letter-spacing:.04em; }
+.prose h2 { font-size:23px; margin-top:34px; }
+.prose p { margin-top:12px; font-size:16.5px; color:#34365F; }
+.prose ul { margin-top:10px; padding-left:20px; list-style:disc; color:#34365F; }
+@media (max-width:760px) { .g3,.g2 { grid-template-columns:1fr; } .menu { display:none; } .title { font-size:29px; } .wrap { padding:32px 20px 0; } }
+</style>
+</head>
+<body>
+<div class="wf-note"><b>와이어프레임 · 찾을 수 없는 페이지</b> 없는 주소, 발행을 끈 글, 삭제한 https://codaloft.com/quiz 와 그 아래 주소에서 보입니다. 응답 상태는 404입니다.</div>
+<header class="site-head"><a class="brand" href="#">CODALOFT</a><nav class="menu" aria-label="주 메뉴"><a class="planet" href="#">행성</a><a class="" href="#">프로필</a><a class="" href="#">포트폴리오</a><a class="" href="#">블로그</a><a class="" href="#">연락</a></nav></header>
+
+<main class="wrap narrow" style="text-align:center;padding-top:96px">
+  <div class="eyebrow">404</div>
+  <h1 class="title">이 주소에는 아무것도 없습니다</h1>
+  <p class="lead">주소가 바뀌었거나 글이 내려갔을 수 있습니다.</p>
+  <p style="margin-top:24px"><span class="btn sun">행성으로</span> <span class="btn ghost">블로그 목록</span> <span class="btn ghost">포트폴리오 목록</span></p>
+</main>
+
+<footer class="site-foot"><span>© 코다로프트</span><span><a href="#">GitHub</a><a href="#">RSS</a></span></footer>
+</body>
+</html>

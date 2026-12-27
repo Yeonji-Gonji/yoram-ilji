@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와이어프레임: 홈(작은 행성)</title>
+<style>
+:root { --navy:#2B2D5B; --deep:#1B1A4A; --cream:#FFF8EE; --paper:#FFFFFF; --yellow:#FFD166; --coral:#D8553F; --ink:#4A4C78; --line:#E8DFCF; --soft:#F4EBDB; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif; color:var(--navy); background:var(--cream); line-height:1.65; font-size:16px; }
+a { color:inherit; }
+h1,h2,h3,p,ul,ol { margin:0; }
+ul,ol { padding:0; list-style:none; }
+.wf-note { background:#FFF3C4; border-bottom:1px solid #E6CF7A; color:#5B4A00; font-size:13px; padding:9px 20px; }
+.wf-note b { font-weight:700; }
+.draft { outline:2px dashed #E0A800; outline-offset:4px; border-radius:4px; }
+.site-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 32px; border-bottom:1px solid var(--line); background:var(--cream); }
+.brand { font-weight:800; letter-spacing:.14em; font-size:14px; color:var(--coral); text-decoration:none; }
+.menu { display:flex; gap:6px; font-size:14.5px; font-weight:600; }
+.menu a { text-decoration:none; padding:7px 13px; border-radius:999px; color:var(--ink); }
+.menu a.on { background:var(--navy); color:var(--cream); }
+.menu a.planet { background:var(--yellow); color:var(--navy); }
+.site-foot { margin-top:72px; border-top:1px solid var(--line); padding:26px 32px 40px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; font-size:13.5px; color:var(--ink); }
+.site-foot a { margin-left:16px; }
+.wrap { max-width:1040px; margin:0 auto; padding:48px 32px 0; }
+.narrow { max-width:760px; }
+.eyebrow { font-size:12.5px; font-weight:800; letter-spacing:.12em; color:var(--coral); }
+.title { font-size:38px; line-height:1.25; font-weight:800; margin-top:8px; }
+.lead { font-size:17.5px; color:var(--ink); margin-top:12px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.chip { font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:999px; background:var(--soft); color:var(--ink); }
+.chip.on { background:var(--navy); color:var(--cream); }
+.chip.star { background:var(--yellow); color:var(--navy); }
+.btn { display:inline-block; font-weight:700; font-size:14.5px; text-decoration:none; padding:10px 18px; border-radius:999px; background:var(--navy); color:var(--cream); border:0; }
+.btn.ghost { background:transparent; color:var(--navy); box-shadow:inset 0 0 0 1.5px var(--navy); }
+.btn.sun { background:var(--yellow); color:var(--navy); }
+.grid { display:grid; gap:20px; }
+.g3 { grid-template-columns:repeat(3,1fr); }
+.g2 { grid-template-columns:repeat(2,1fr); }
+.card { background:var(--paper); border:1px solid var(--line); border-radius:20px; overflow:hidden; }
+.card .pad { padding:16px 18px 18px; }
+.cover { background:repeating-linear-gradient(135deg,#EFE5D3 0 12px,#F6EEDF 12px 24px); aspect-ratio:16/10; display:flex; align-items:center; justify-content:center; font-size:12.5px; color:#8B8061; }
+.card h3 { font-size:17.5px; line-height:1.35; }
+.card p { font-size:14px; color:var(--ink); margin-top:4px; }
+.meta { font-size:13px; color:var(--ink); }
+.field { display:block; margin-top:12px; font-size:13.5px; font-weight:700; }
+.field span.box { display:block; margin-top:5px; border:1.5px solid #CFC5B2; border-radius:12px; background:#fff; padding:10px 12px; font-weight:400; color:#8B8061; font-size:14.5px; }
+.field span.box.tall { min-height:96px; }
+.field .err { display:block; color:#B3261E; font-weight:600; font-size:12.5px; margin-top:4px; }
+.state { margin-top:28px; padding:18px 20px; border:1.5px dashed #BDB39E; border-radius:16px; background:#FFFDF8; }
+.state > .label { font-size:12px; font-weight:800; color:#8B6F00; letter-spacing:.04em; }
+.prose h2 { font-size:23px; margin-top:34px; }
+.prose p { margin-top:12px; font-size:16.5px; color:#34365F; }
+.prose ul { margin-top:10px; padding-left:20px; list-style:disc; color:#34365F; }
+@media (max-width:760px) { .g3,.g2 { grid-template-columns:1fr; } .menu { display:none; } .title { font-size:29px; } .wrap { padding:32px 20px 0; } }
+
+.frames { max-width:1180px; margin:0 auto; padding:28px 24px 60px; }
+.frame-title { font-size:15px; font-weight:800; margin:34px 0 10px; }
+.frame-title small { font-weight:500; color:var(--ink); margin-left:8px; }
+.scene { position:relative; aspect-ratio:16/9; border-radius:22px; overflow:hidden; color:var(--cream); background:linear-gradient(180deg,#1B1A4A 0%,#342E8A 55%,#674EBE 100%); }
+.planet { position:absolute; left:50%; top:54%; width:44%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; background:radial-gradient(circle at 36% 30%,#8FD37A 0 22%,#4FA36B 23% 44%,#3B7FC4 45% 100%); box-shadow:0 0 0 10px rgba(255,255,255,.06); display:flex; align-items:center; justify-content:center; text-align:center; font-size:13px; font-weight:700; color:#12324F; }
+.planet span { background:rgba(255,248,238,.85); padding:4px 10px; border-radius:999px; }
+.zones { position:absolute; left:50%; top:3.2%; transform:translateX(-50%); display:flex; gap:5px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+.zones span { padding:4px 9px; border-radius:999px; background:rgba(255,248,238,.14); }
+.zones span.on { background:var(--yellow); color:var(--navy); }
+.hud { position:absolute; left:2.2%; top:3%; display:flex; flex-direction:column; gap:6px; align-items:flex-start; font-size:11.5px; font-weight:700; }
+.hud span { background:rgba(27,26,74,.62); padding:5px 11px; border-radius:999px; }
+.hud small { font-weight:500; opacity:.75; }
+.topmenu { position:absolute; right:2.2%; top:3%; display:flex; gap:5px; font-size:11.5px; font-weight:700; }
+.topmenu span { background:rgba(27,26,74,.62); padding:5px 11px; border-radius:999px; }
+.panel { position:absolute; left:2.6%; bottom:5%; width:35%; background:var(--cream); color:var(--navy); border-radius:20px; padding:18px 20px; }
+.panel .eyebrow { font-size:10.5px; }
+.panel h2 { font-size:23px; line-height:1.25; margin-top:4px; }
+.panel p { font-size:12.5px; color:var(--ink); margin-top:6px; line-height:1.55; }
+.panel .chips { margin-top:8px; gap:4px; }
+.panel .chip { font-size:10.5px; padding:2px 8px; }
+.panel ul.value { margin-top:8px; font-size:12px; color:#34365F; }
+.panel ul.value li { padding-left:12px; position:relative; margin-top:2px; }
+.panel ul.value li::before { content:''; position:absolute; left:0; top:.62em; width:5px; height:5px; border-radius:50%; background:var(--coral); }
+.panel .row { display:flex; gap:6px; margin-top:12px; flex-wrap:wrap; }
+.panel .btn { font-size:12px; padding:7px 13px; }
+.walkhint { position:absolute; right:2.2%; bottom:5%; background:rgba(27,26,74,.62); padding:6px 13px; border-radius:999px; font-size:11.5px; font-weight:700; }
+.dim { position:absolute; inset:0; background:rgba(18,17,58,.72); }
+.dialog { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:44%; background:var(--cream); color:var(--navy); border-radius:22px; padding:20px 22px; }
+.dialog h2 { font-size:20px; }
+.dialog .field { margin-top:8px; font-size:11.5px; }
+.dialog .field span.box { padding:6px 10px; font-size:12px; border-radius:10px; margin-top:3px; }
+.dialog .field span.box.tall { min-height:54px; }
+.dialog .row { display:flex; gap:6px; margin-top:12px; }
+.dialog .btn { font-size:12px; padding:7px 14px; }
+.pick { position:absolute; inset:0; display:flex; align-items:center; gap:4%; padding:0 9%; }
+.pick .left { flex:0 0 38%; }
+.pick h2 { font-size:25px; line-height:1.25; margin-top:4px; }
+.pick p { font-size:12.5px; opacity:.8; margin-top:6px; }
+.pick .big { margin:14px auto 8px; width:52%; aspect-ratio:1/1.15; border-radius:46% 46% 42% 42%; background:rgba(255,248,238,.2); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+.pick .name { text-align:center; font-size:17px; font-weight:800; }
+.pick .name small { font-size:12px; font-weight:600; opacity:.75; margin-left:6px; }
+.pick .mean { text-align:center; font-size:11.5px; opacity:.7; }
+.pick .right { flex:1; }
+.slots { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.slots div { background:rgba(255,248,238,.12); border-radius:16px; aspect-ratio:5/6.6; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; padding-bottom:8px; font-size:12px; font-weight:700; gap:6px; }
+.slots div i { width:46%; aspect-ratio:1/1.15; border-radius:46%; background:rgba(255,248,238,.28); }
+.slots div.on { background:var(--cream); color:var(--navy); box-shadow:0 0 0 3px var(--yellow); }
+.slots div.on i { background:#C9CCE0; }
+.pick .btn { display:block; text-align:center; margin-top:12px; font-size:13px; }
+.phones { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px; }
+.phone { position:relative; aspect-ratio:390/700; border-radius:30px; overflow:hidden; color:var(--cream); background:linear-gradient(180deg,#1B1A4A 0%,#342E8A 55%,#674EBE 100%); max-width:330px; width:100%; margin:0 auto; }
+.phone .planet { width:96%; top:36%; }
+.phone .zones { top:2.4%; gap:5px; }
+.phone .zones span { width:8px; height:8px; padding:0; }
+.phone .hud { top:6%; left:5%; }
+.phone .sheet { position:absolute; left:4%; right:4%; bottom:3%; background:var(--cream); color:var(--navy); border-radius:22px; padding:14px 16px; }
+.phone .sheet .eyebrow { font-size:10px; }
+.phone .sheet h2 { font-size:19px; line-height:1.25; margin-top:2px; }
+.phone .sheet p { font-size:11.5px; color:var(--ink); margin-top:4px; line-height:1.5; }
+.phone .sheet .btn { font-size:11.5px; padding:6px 12px; margin-top:8px; }
+.stick { position:absolute; right:7%; bottom:42%; width:17%; aspect-ratio:1; border-radius:50%; border:2px solid rgba(255,248,238,.7); display:flex; align-items:center; justify-content:center; }
+.stick i { width:52%; aspect-ratio:1; border-radius:50%; background:var(--cream); }
+.phone .caption { position:absolute; right:5%; bottom:37%; background:rgba(27,26,74,.62); padding:4px 10px; border-radius:999px; font-size:10.5px; font-weight:700; }
+.phone .back { position:absolute; left:5%; top:4%; background:rgba(27,26,74,.62); padding:5px 11px; border-radius:999px; font-size:11px; font-weight:700; }
+.phone .stars { position:absolute; right:5%; top:4%; background:var(--yellow); color:var(--navy); padding:5px 11px; border-radius:999px; font-size:11px; font-weight:800; }
+.phone .full { position:absolute; inset:0; background:var(--cream); color:var(--navy); padding:18px 18px; border:1.5px solid #CFC5B2; border-radius:30px; }
+.phone .full h2 { font-size:19px; }
+.phone .full .field { margin-top:9px; font-size:11.5px; }
+.phone .full .field span.box { padding:7px 10px; font-size:12px; border-radius:10px; margin-top:3px; }
+.phone .full .field span.box.tall { min-height:110px; }
+.phone .full .btn { font-size:12px; padding:8px 14px; margin-top:12px; }
+.plain { background:var(--cream); border:1px solid var(--line); border-radius:22px; padding:28px 30px 34px; }
+.plain .warn { font-size:13px; background:var(--soft); border-radius:12px; padding:9px 13px; color:var(--ink); }
+.plain h2.name { font-size:32px; margin-top:16px; }
+.plain h3 { font-size:17px; margin-top:26px; }
+.plain p { font-size:14.5px; color:var(--ink); margin-top:6px; }
+.plain .grid { margin-top:12px; gap:12px; }
+.plain .card .pad { padding:12px 14px 14px; }
+.plain .card h3 { margin-top:0; font-size:15px; }
+.plain .card p { font-size:12.5px; }
+@media (max-width:860px) { .phones { grid-template-columns:1fr; } .panel { width:56%; } .dialog { width:74%; } }
+</style>
+</head>
+<body>
+<div class="wf-note"><b>와이어프레임 · 홈(작은 행성)</b> 주소 하나에서 바뀌는 화면을 차례로 놓았습니다. 배치와 내용을 보는 용도이고 색과 장식은 확정이 아닙니다.</div>
+
+
+<div class="frames">
+<p class="lead" style="font-size:15px">홈은 주소 하나(<code>https://codaloft.com/</code>)에서 화면이 바뀝니다. 아래는 화면별 배치입니다. 가운데 원은 3D 장면이 들어가는 자리이고 실제 모습은 시안 <code>/lab/planet</code>에서 봅니다. 노란 점선으로 두른 문구는 초안입니다.</p>
+
+<h2 class="frame-title">캐릭터 선택 화면 <small>고른 기록이 없는 방문자에게 들어온 경로와 상관없이 행성보다 먼저 뜹니다</small></h2>
+<div class="scene"><div class="pick">
+  <div class="left">
+    <div class="eyebrow" style="color:var(--yellow)">CODALOFT</div>
+    <h2>함께 걸을 친구를 골라 주세요</h2>
+    <p>고른 친구가 작은 행성을 걷습니다. 나중에 언제든 바꿀 수 있습니다.</p>
+    <div class="big">큰 인형</div>
+    <div class="name">코다<small>고양이</small></div>
+    <div class="mean">음악 용어 · 곡을 맺는 마지막 부분</div>
+  </div>
+  <div class="right">
+    <div class="slots"><div class="on"><i></i>코다</div><div class=""><i></i>론도</div><div class=""><i></i>비바체</div><div class=""><i></i>안단테</div><div class=""><i></i>폴카</div><div class=""><i></i>라르고</div><div class=""><i></i>포르테</div><div class=""><i></i>돌체</div></div>
+    <span class="btn sun">이 친구와 시작하기</span>
+  </div>
+</div></div>
+
+<h2 class="frame-title">둘러보기 · 도착 구역 <small>스크롤하지 않아도 이름, 직무, 강점 한 줄이 보입니다</small></h2>
+<div class="scene">
+  <div class="planet"><span>3D 장면 · 로켓 앞에 선 코다</span></div>
+  <div class="zones"><span class="on">도착</span><span class="">소개</span><span class="">AI 에이전트 SaaS</span><span class="">AI 검색 분석</span><span class="">한의원 웹서비스</span><span class="">오늘수영</span><span class="">블로그</span><span class="">연락</span></div><div class="hud"><span>서울 흐림 -1.3°C <small>· 지금 날씨 · Open-Meteo</small></span><span><small>캐릭터</small> 코다 <small>· 바꾸기</small></span></div><div class="topmenu"><span>프로필</span><span>포트폴리오</span><span>블로그</span></div>
+  <div class="panel">
+    <div class="eyebrow">프론트엔드 개발자</div>
+    <h2>김준희</h2>
+    <p class="draft">디자이너로 시작해, 기획부터 배포와 운영까지 제품의 끝을 보는 프론트엔드 개발자입니다.</p>
+    <p>스크롤하면 행성이 돌고, 건물을 누르면 그곳으로 갑니다.</p>
+    <div class="row"><span class="btn">포트폴리오 전체 보기</span><span class="btn ghost">블로그 읽기</span></div>
+  </div>
+  <div class="walkhint">방향키나 WASD로 걷기 · 별 0/8</div>
+</div>
+
+<h2 class="frame-title">둘러보기 · 대표 프로젝트 구역 <small>포트폴리오 파일의 제목, 부제, 기술 앞의 다섯 개, 성과 앞의 세 줄</small></h2>
+<div class="scene">
+  <div class="planet"><span>3D 장면 · 수영장</span></div>
+  <div class="zones"><span class="">도착</span><span class="">소개</span><span class="">AI 에이전트 SaaS</span><span class="">AI 검색 분석</span><span class="">한의원 웹서비스</span><span class="on">오늘수영</span><span class="">블로그</span><span class="">연락</span></div><div class="hud"><span>서울 흐림 -1.3°C <small>· 지금 날씨 · Open-Meteo</small></span><span><small>캐릭터</small> 코다 <small>· 바꾸기</small></span></div><div class="topmenu"><span>프로필</span><span>포트폴리오</span><span>블로그</span></div>
+  <div class="panel">
+    <div class="eyebrow">프로젝트 · 수영장</div>
+    <h2>오늘수영</h2>
+    <p>전국 수영장 안내 PWA 1인 기획·개발·운영 (개인 프로젝트)</p>
+    <div class="chips"><span class="chip">Next.js 16</span><span class="chip">React 19</span><span class="chip">TypeScript</span><span class="chip">Tailwind CSS v4</span><span class="chip">Kakao Maps</span></div>
+    <ul class="value"><li>전국 공공 수영장 603곳 · 요금 545곳 · 시간표 완비 82곳</li><li>월 서버 비용 0원</li><li>프론트엔드 단위 테스트 35케이스 · CI 4단 게이트</li></ul>
+    <div class="row"><span class="btn">자세히 보기</span></div>
+  </div>
+  <div class="walkhint">방향키나 WASD로 걷기 · 별 0/8</div>
+</div>
+
+<h2 class="frame-title">둘러보기 · 소개 구역과 블로그 구역의 글 <small>같은 자리에 구역마다 다른 글이 옵니다</small></h2>
+<div class="grid g2">
+  <div class="plain" style="padding:20px 22px">
+    <div class="eyebrow">소개 · 등대</div>
+    <h3 style="margin-top:4px;font-size:21px">이 행성을 만든 사람</h3>
+    <p class="draft">시각디자인을 전공하고 UI/UX 디자이너로 일하다 프론트엔드로 옮겼습니다. 지금은 프로덕트 엔지니어로 AI 에이전트 서비스의 웹과 SDK를 만들고, 결제와 배포처럼 멈추면 안 되는 곳을 맡고 있습니다.</p>
+    <p style="margin-top:12px"><span class="btn">프로필 보기</span></p>
+  </div>
+  <div class="plain" style="padding:20px 22px">
+    <div class="eyebrow">블로그 · 도서관</div>
+    <h3 style="margin-top:4px;font-size:21px">만들면서 배운 것을 적어 둡니다</h3>
+    <p>포켓 위젯 펫: 개발 중단 회고 <span class="meta">· 2026.11.17</span><br>도커 학습 가이드 <span class="meta">· 2026.08.28</span><br>정처기 실기 프로그래밍: SQL <span class="meta">· 2026.07.15</span></p>
+    <p style="margin-top:12px"><span class="btn">글 목록 보기</span></p>
+  </div>
+</div>
+
+<h2 class="frame-title">편지 쓰기 창 <small>연락 구역의 "편지 쓰기"를 누르면 뜹니다. 떠 있는 동안 걷는 키와 스크롤은 행성을 움직이지 않습니다</small></h2>
+<div class="scene">
+  <div class="planet"><span>3D 장면 · 우체국</span></div>
+  <div class="zones"><span class="">도착</span><span class="">소개</span><span class="">AI 에이전트 SaaS</span><span class="">AI 검색 분석</span><span class="">한의원 웹서비스</span><span class="">오늘수영</span><span class="">블로그</span><span class="on">연락</span></div>
+  <div class="dim"></div>
+  <div class="dialog">
+    <h2>편지를 보내 주세요</h2>
+    <label class="field">이름<span class="box">홍길동</span></label>
+<label class="field">이메일<span class="box">you@example.com</span></label>
+<label class="field">제목<span class="box">프로젝트 문의드립니다</span></label>
+<label class="field">내용<span class="box tall">안녕하세요. 포트폴리오를 보고 연락드립니다.</span></label>
+    <div class="row"><span class="btn">보내기</span><span class="btn ghost">닫기</span></div>
+  </div>
+</div>
+<div class="grid g3" style="margin-top:14px">
+  <div class="state" style="margin-top:0"><div class="label">상태 · 보냄</div><p style="font-size:14px;margin-top:6px">편지를 보냈습니다. 답장은 적어 주신 이메일로 드립니다.</p></div>
+  <div class="state" style="margin-top:0"><div class="label">상태 · 입력 오류</div><label class="field" style="margin-top:6px">이메일<span class="box">you@example</span><span class="err">이메일 주소를 다시 확인해 주세요.</span></label></div>
+  <div class="state" style="margin-top:0"><div class="label">상태 · 발신 실패</div><p style="font-size:14px;margin-top:6px">편지를 보내지 못했습니다. <span class="btn" style="font-size:12px;padding:6px 12px;margin-left:4px">다시 보내기</span></p></div>
+</div>
+
+<h2 class="frame-title">모바일 <small>같은 장면과 흐름이고 글은 아래쪽 카드에 놓입니다</small></h2>
+<div class="phones">
+  <div>
+    <div class="phone">
+      <div class="planet"><span>3D 장면</span></div>
+      <div class="zones"><span class="on"></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span><span class=""></span></div><div class="hud"><span>서울 흐림 -1.3°C <small>· 지금 날씨 · Open-Meteo</small></span><span><small>캐릭터</small> 코다 <small>· 바꾸기</small></span></div><div class="stars" style="top:6%;background:rgba(27,26,74,.62);color:var(--cream)">메뉴</div>
+      <div class="stick"><i></i></div><div class="caption">밀어서 걷기 · 별 0/8</div>
+      <div class="sheet"><div class="eyebrow">프론트엔드 개발자</div><h2>김준희</h2><p class="draft">디자이너로 시작해, 기획부터 배포와 운영까지 제품의 끝을 보는 프론트엔드 개발자입니다.</p><span class="btn">포트폴리오 전체 보기</span></div>
+    </div>
+    <p class="meta" style="text-align:center;margin-top:8px">둘러보기 · 도착 구역</p>
+  </div>
+  <div>
+    <div class="phone">
+      <div class="planet" style="top:44%;width:150%"><span>3D 장면 · 캐릭터 뒤에서 따라감</span></div>
+      <div class="back">둘러보기로 돌아가기</div><div class="stars">별 3/8</div>
+      <div class="sheet"><div class="eyebrow">프로젝트 · 수영장</div><h2>오늘수영</h2><p>전국 수영장 안내 PWA 1인 기획·개발·운영 (개인 프로젝트)</p><span class="btn">자세히 보기</span></div>
+    </div>
+    <p class="meta" style="text-align:center;margin-top:8px">걷기 · 건물에 다가갔을 때의 요약 카드</p>
+  </div>
+  <div>
+    <div class="phone"><div class="full"><h2>편지를 보내 주세요</h2><label class="field">이름<span class="box">홍길동</span></label>
+<label class="field">이메일<span class="box">you@example.com</span></label>
+<label class="field">제목<span class="box">프로젝트 문의드립니다</span></label>
+<label class="field">내용<span class="box tall">안녕하세요. 포트폴리오를 보고 연락드립니다.</span></label><span class="btn">보내기</span> <span class="btn ghost">닫기</span></div></div>
+    <p class="meta" style="text-align:center;margin-top:8px">편지 쓰기 창 · 화면 전체</p>
+  </div>
+</div>
+
+<h2 class="frame-title">글로 보는 화면 <small>3D를 그릴 수 없는 브라우저에서 홈을 열었을 때</small></h2>
+<div class="plain">
+  <p class="warn">이 브라우저에서는 3D를 그릴 수 없어 글로 보여 드립니다.</p>
+  <div class="eyebrow" style="margin-top:18px">프론트엔드 개발자</div>
+  <h2 class="name" style="margin-top:2px">김준희</h2>
+  <p class="draft">디자이너로 시작해, 기획부터 배포와 운영까지 제품의 끝을 보는 프론트엔드 개발자입니다.</p>
+  <h3>소개</h3>
+  <p class="draft">시각디자인을 전공하고 UI/UX 디자이너로 일하다 프론트엔드로 옮겼습니다. 지금은 프로덕트 엔지니어로 AI 에이전트 서비스의 웹과 SDK를 만들고, 결제와 배포처럼 멈추면 안 되는 곳을 맡고 있습니다.</p>
+  <p style="margin-top:10px"><span class="btn ghost">프로필 보기</span></p>
+  <h3>대표 프로젝트</h3>
+  <div class="grid g2">
+    <div class="card"><div class="pad"><h3>AI 에이전트 SaaS 자사 웹서비스</h3><p>프로덕트 웹: 진입 동선 통합과 8개 도메인 175개 경로 이관</p><div class="chips"><span class="chip">Next.js 16</span><span class="chip">React 19</span><span class="chip">TypeScript</span></div></div></div>
+    <div class="card"><div class="pad"><h3>AI 검색 노출 분석 대시보드</h3><p>웹 앱과 쇼피파이 앱이 함께 쓰는 공통 대시보드와 AI 초안의 스토어 반영</p><div class="chips"><span class="chip">Next.js 16</span><span class="chip">React 19</span><span class="chip">TypeScript</span></div></div></div>
+    <div class="card"><div class="pad"><h3>GEO·AI 챗봇·CMS 기반 한의원 웹서비스</h3><p>병원 CMS 리뉴얼 PM · 프론트엔드 리드 및 SEO·GEO 구조 개선</p><div class="chips"><span class="chip">Turborepo (pnpm)</span><span class="chip">Next.js</span><span class="chip">TypeScript</span></div></div></div>
+    <div class="card"><div class="pad"><h3>오늘수영</h3><p>전국 수영장 안내 PWA 1인 기획·개발·운영 (개인 프로젝트)</p><div class="chips"><span class="chip">Next.js 16</span><span class="chip">React 19</span><span class="chip">TypeScript</span></div></div></div>
+  </div>
+  <p style="margin-top:12px"><span class="btn ghost">포트폴리오 전체 보기</span></p>
+  <h3>최근 글</h3>
+  <p>포켓 위젯 펫: 개발 중단 회고 <span class="meta">· 2026.11.17</span><br>도커 학습 가이드 <span class="meta">· 2026.08.28</span><br>정처기 실기 프로그래밍: SQL <span class="meta">· 2026.07.15</span></p>
+  <p style="margin-top:10px"><span class="btn ghost">글 목록 보기</span></p>
+  <h3>편지를 보내 주세요</h3>
+  <div style="max-width:460px"><label class="field">이름<span class="box">홍길동</span></label>
+<label class="field">이메일<span class="box">you@example.com</span></label>
+<label class="field">제목<span class="box">프로젝트 문의드립니다</span></label>
+<label class="field">내용<span class="box tall">안녕하세요. 포트폴리오를 보고 연락드립니다.</span></label><p style="margin-top:14px"><span class="btn">보내기</span></p></div>
+</div>
+</div>
+
+
+</body>
+</html>
