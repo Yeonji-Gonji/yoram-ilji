@@ -24,9 +24,9 @@ const portfolio = (
   overrides: Partial<Parameters<typeof generatePortfolioJsonLd>[0]> = {},
 ) =>
   generatePortfolioJsonLd({
-    title: 'voidX 메인 웹',
+    title: 'AI 에이전트 SaaS 자사 웹서비스',
     description: '설명',
-    url: `${siteConfig.url}/portfolio/voidx-main-web`,
+    url: `${siteConfig.url}/portfolio/ai-agent-saas-web`,
     ...overrides,
   });
 
@@ -71,9 +71,9 @@ describe('generateArticleJsonLd', () => {
 
 describe('generatePortfolioJsonLd', () => {
   it('public 기준 상대 경로 썸네일을 절대 URL 로 바꾼다', () => {
-    const jsonLd = portfolio({ image: '/portfolio/voidx-main-web/cover.webp' });
+    const jsonLd = portfolio({ image: '/portfolio/ai-agent-saas-web/cover.webp' });
     expect(jsonLd.image).toBe(
-      `${siteConfig.url}/portfolio/voidx-main-web/cover.webp`,
+      `${siteConfig.url}/portfolio/ai-agent-saas-web/cover.webp`,
     );
   });
 
@@ -84,7 +84,7 @@ describe('generatePortfolioJsonLd', () => {
 
   it.each([
     ['2025.09 - 운영 중 (LIVE)', '2025-09'],
-    ['2026 · voidx', '2026'],
+    ['2026 · 운영 중', '2026'],
     ['2020.12 - 2021.03', '2020-12'],
     ['2026.01 - 2026.07 (현장 운영 3일)', '2026-01'],
     ['2021', '2021'],

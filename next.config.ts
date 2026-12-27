@@ -117,12 +117,34 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // 공개된 구 포트폴리오 주소의 유입과 색인을 현재 주소로 넘긴다
+  // 공개된 구 포트폴리오 주소의 유입과 색인을 현재 주소로 넘긴다.
+  // `:path*`는 글 주소와 그 아래 이미지 주소(커버)를 함께 넘긴다.
+  // 실결제 장애 대응 글은 프로덕트 웹 글에 합쳤으므로 그 글로 보낸다.
   async redirects() {
     return [
       {
         source: '/portfolio/cafe24-ai-chatbot',
-        destination: '/portfolio/voidx-addon-sdk',
+        destination: '/portfolio/ai-agent-embed-sdk',
+        permanent: true,
+      },
+      {
+        source: '/portfolio/voidx-addon-sdk/:path*',
+        destination: '/portfolio/ai-agent-embed-sdk/:path*',
+        permanent: true,
+      },
+      {
+        source: '/portfolio/voidx-main-web/:path*',
+        destination: '/portfolio/ai-agent-saas-web/:path*',
+        permanent: true,
+      },
+      {
+        source: '/portfolio/voidx-payment/:path*',
+        destination: '/portfolio/ai-agent-saas-web/:path*',
+        permanent: true,
+      },
+      {
+        source: '/portfolio/doctor-friends/:path*',
+        destination: '/portfolio/korean-medicine-clinic-web/:path*',
         permanent: true,
       },
     ];

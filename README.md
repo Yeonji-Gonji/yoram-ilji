@@ -47,7 +47,7 @@ GOOGLE_PRIVATE_KEY=<GA4 Data API 서비스 계정 private_key>
 
 | 영역 | 경로 / 모듈 | 역할 및 고정 규칙 |
 | --- | --- | --- |
-| 홈 | `src/app/page.tsx`, `src/components/home/`, `hero.ts` | 3D 히어로(`react-three-fiber`) + Development·Design·Blog 섹션 |
+| 홈 | `src/app/page.tsx`, `src/components/planet/`, `src/app/api/weather`, `src/lib/weather.ts` | 3D 행성 화면(`react-three-fiber`, 지형·건물·캐릭터 모두 코드로 생성). 프로필·포트폴리오·블로그는 이 화면에 그리지 않고 링크로만 연결. 프로젝트 구역에 올릴 글은 포트폴리오 파일의 `planet` 값이 결정. 날씨는 `api/weather`가 받아 장면에 반영 |
 | 블로그 | `src/app/(content)/blog/`, `src/components/blog/`, `src/services/notion.api.ts`·`notion.client.ts` | Notion 데이터소스 커서 페이지네이션 전수 조회. 목록은 `?search=` 검색과 전체 글 SSR 링크 노출을 지원하며, `sitemap.xml`·`feed.xml`·`llms.txt`도 같은 소스(1시간 재검증)를 사용 |
 | 포트폴리오 | `src/app/(content)/portfolio/`, `src/components/portfolio/`, `src/content/portfolio/`, `src/services/portfolio.api.ts`, `src/types/portfolio.type.ts` | 리포 안 정본 + `public/portfolio/` 이미지. 조회는 `portfolio.api.ts` 한 곳(외부 호출 없음). 목록 카테고리(`?category=`)는 클라이언트 동기화로 ISR 캐시 유지 |
 | 프로필 | `src/app/(content)/profile/` | 공개 프로필만 제공. 이력서 본문·PDF는 두지 않음 |

@@ -38,7 +38,7 @@ beforeEach(() => {
   getBlogPosts.mockReset();
   getPortfolioSlugs.mockReset();
   getBlogPosts.mockResolvedValue([]);
-  getPortfolioSlugs.mockResolvedValue(['voidx-addon-sdk']);
+  getPortfolioSlugs.mockResolvedValue(['ai-agent-embed-sdk']);
 });
 
 describe('sitemap 재검증', () => {
@@ -132,7 +132,7 @@ describe('정적·포트폴리오 페이지', () => {
       BASE,
       `${BASE}/portfolio`,
       `${BASE}/profile`,
-      `${BASE}/portfolio/voidx-addon-sdk`,
+      `${BASE}/portfolio/ai-agent-embed-sdk`,
     ];
 
     for (const url of noDateUrls) {
@@ -150,7 +150,7 @@ describe('Notion 조회 실패', () => {
     const entries = await sitemap();
 
     expect(entry(entries, BASE)).toBeDefined();
-    expect(entry(entries, `${BASE}/portfolio/voidx-addon-sdk`)).toBeDefined();
+    expect(entry(entries, `${BASE}/portfolio/ai-agent-embed-sdk`)).toBeDefined();
     expect(entries.some((item) => item.url.startsWith(`${BASE}/blog/`))).toBe(
       false,
     );

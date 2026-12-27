@@ -6,8 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 import { RendererCleanup } from '@/components/common/RendererCleanup';
-import fragmentShader from '@/components/home/fragmentShader.glsl';
-import vertexShader from '@/components/home/vertexShader.glsl';
+import fragmentShader from './sphereFragmentShader.glsl';
+import vertexShader from './sphereVertexShader.glsl';
 
 interface SphereModelProps {
   className?: string;

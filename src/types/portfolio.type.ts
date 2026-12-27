@@ -8,6 +8,9 @@
 
 export type PortfolioCategory = 'development' | 'design';
 
+/** 리뉴얼 3D 홈(작은 행성)에 미리 지어 둔 프로젝트 건물의 종류: 상점, 블록 공방, 전시 돔, 수영장 */
+export type PlanetBuilding = 'shop' | 'blocks' | 'dome' | 'pool';
+
 /** 서식이 붙은 글자 조각. 서식이 없으면 text 만 있습니다. */
 export interface PortfolioRichText {
   text: string;
@@ -67,6 +70,11 @@ export interface PortfolioMeta {
   coverHeight: number;
   color: string;
   featured: boolean;
+  /**
+   * 리뉴얼 3D 홈에서 이 프로젝트를 올릴 건물. 값이 있으면 대표 프로젝트입니다.
+   * 건물 하나에 프로젝트 하나만 올리므로 대표는 건물 종류 수(4건)를 넘지 못합니다.
+   */
+  planet?: PlanetBuilding;
   github?: string;
   live?: string;
 }
