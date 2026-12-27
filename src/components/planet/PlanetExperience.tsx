@@ -144,6 +144,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     hop: false,
     wide: true,
     calm: false,
+    quality: 0,
     collected: STAR_SPOTS.map(() => false),
     onCollect: () => {},
     onNear: () => {},
@@ -368,7 +369,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
         ))}
       </div>
 
-      {/* 구역마다의 글. 지금 구역의 글만 보입니다. */}
+      {/* 구역마다의 글. 화면에는 지금 구역의 글만 보이고, 나머지도 검색엔진과 화면 낭독기가 읽도록 가리지 않습니다. */}
       <main
         className={`pointer-events-none fixed inset-x-0 bottom-0 flex justify-center px-4 pb-5 transition-opacity duration-300 md:inset-y-0 md:left-[5vw] md:right-auto md:items-center md:px-0 md:pb-0 ${
           playing ? 'opacity-0' : 'opacity-100'
@@ -380,7 +381,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
             return (
               <article
                 key={stop.site}
-                aria-hidden={!shown}
+                data-current={shown ? 'true' : undefined}
                 className={`absolute inset-x-0 bottom-0 max-h-full overflow-y-auto rounded-[28px] bg-[#FFF8EE]/95 p-6 shadow-[0_24px_70px_rgba(24,18,80,0.38)] backdrop-blur transition-all duration-500 md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:p-8 ${
                   shown
                     ? 'pointer-events-auto opacity-100'

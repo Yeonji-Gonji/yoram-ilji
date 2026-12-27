@@ -97,6 +97,8 @@ export interface PlanetControl {
   wide: boolean;
   /** 움직임 줄이기 설정이 켜져 있으면 참. 큰 움직임을 빼고 바로 옮깁니다. */
   calm: boolean;
+  /** 장면이 스스로 고른 품질 단계. 0 이 가장 높고, 느린 기기에서는 숫자가 커집니다. */
+  quality: number;
   collected: boolean[];
   onCollect: (index: number) => void;
   /** 걷기에서 캐릭터가 구역 건물 가까이 오거나 멀어지면 부릅니다. 가까운 곳이 없으면 -1 */
@@ -860,6 +862,53 @@ function StarPickups({ control }: { control: RefObject<PlanetControl> }) {
   );
 }
 
+/* ------------------------------------------------------------------ 품질 자동 조절 */
+
+/** 품질 단계마다의 해상도 배율 상한. 터치 기기는 화면 밀도가 높아 처음부터 조금 낮게 잡습니다. */
+const DPR_CAPS = { fine: [1.75, 1.25, 1, 0.8], coarse: [1.5, 1.15, 1, 0.8] };
+/** 이 단계부터 그림자를 끕니다. */
+const SHADOW_OFF_LEVEL = 2;
+const SLOW_FPS = 42;
+
+/**
+ * 프레임이 느리면 해상도와 그림자를 한 단계씩 낮춥니다. 한번 낮춘 품질은 다시 올리지 않아 화면이 오락가락하지 않습니다.
+ */
+function useAdaptiveQuality(
+  control: RefObject<PlanetControl>,
+  sunLight: RefObject<DirectionalLight | null>,
+) {
+  const setDpr = useThree((three) => three.setDpr);
+  const meter = useMemo(() => ({ level: -1, frames: 0, time: 0, settle: 2.5 }), []);
+  useFrame((_, delta) => {
+    const caps = window.matchMedia('(pointer: coarse)').matches ? DPR_CAPS.coarse : DPR_CAPS.fine;
+    const apply = (level: number) => {
+      meter.level = level;
+      setDpr(Math.min(window.devicePixelRatio || 1, caps[level]));
+      if (sunLight.current) sunLight.current.castShadow = level < SHADOW_OFF_LEVEL;
+      if (control.current) control.current.quality = level;
+    };
+    if (meter.level < 0) apply(0);
+    // 처음 뜰 때와 단계를 바꾼 직후, 그리고 탭이 가려져 한참 멈췄던 프레임은 재지 않습니다.
+    if (delta > 0.25) {
+      meter.frames = 0;
+      meter.time = 0;
+      return;
+    }
+    meter.settle -= delta;
+    if (meter.settle > 0) return;
+    meter.frames += 1;
+    meter.time += delta;
+    if (meter.time < 1.5) return;
+    const fps = meter.frames / meter.time;
+    meter.frames = 0;
+    meter.time = 0;
+    if (fps < SLOW_FPS && meter.level < caps.length - 1) {
+      apply(meter.level + 1);
+      meter.settle = 1.5;
+    }
+  });
+}
+
 /* ------------------------------------------------------------------ 장면 전체 */
 
 const VIEW_UP = new Vector3(0, 1, -0.35);
@@ -875,6 +924,7 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
   const lamp = useRef<PointLight>(null);
   const motion = useRef<ResidentMotion>({ speed: 0, onWater: false, hopStart: -1, waveStart: -1 });
   const { camera, size } = useThree();
+  useAdaptiveQuality(control, sunLight);
 
   const state = useMemo(
     () => ({
