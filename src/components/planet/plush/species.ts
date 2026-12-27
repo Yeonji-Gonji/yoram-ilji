@@ -10,16 +10,30 @@ import { blend, ellipsoid, meshSdf, roundCone, sphere, squash, surfaceAlong, typ
 
 export type Species = 'cat' | 'puppy' | 'fox' | 'panda' | 'penguin' | 'koala' | 'lion' | 'sheep';
 
-/** 방문자가 고를 수 있는 캐릭터. 적힌 순서가 선택 화면에 놓이는 순서입니다 */
-export const PLUSH_CAST: ReadonlyArray<{ species: Species; name: string }> = [
-  { species: 'cat', name: '고양이' },
-  { species: 'puppy', name: '강아지' },
-  { species: 'fox', name: '여우' },
-  { species: 'panda', name: '판다' },
-  { species: 'penguin', name: '펭귄' },
-  { species: 'koala', name: '코알라' },
-  { species: 'lion', name: '사자' },
-  { species: 'sheep', name: '양' },
+export interface PlushCharacter {
+  species: Species;
+  /** 화면에 적는 이름 */
+  name: string;
+  /** 어떤 동물인지 */
+  animal: string;
+  /** 이름이 된 음악 용어의 뜻 */
+  meaning: string;
+}
+
+/**
+ * 방문자가 고를 수 있는 캐릭터. 적힌 순서가 선택 화면에 놓이는 순서입니다.
+ * 이름은 음악 용어에서 땄습니다. 사이트 이름의 '코다'가 곡을 맺는 부분을 가리키는 말이기도 해서,
+ * 기본 캐릭터인 고양이에게 그 이름을 주고 나머지도 걸음새와 생김새에 맞는 용어로 맞췄습니다.
+ */
+export const PLUSH_CAST: ReadonlyArray<PlushCharacter> = [
+  { species: 'cat', name: '코다', animal: '고양이', meaning: '곡을 맺는 마지막 부분' },
+  { species: 'puppy', name: '론도', animal: '강아지', meaning: '같은 가락으로 자꾸 돌아오는 곡' },
+  { species: 'fox', name: '비바체', animal: '여우', meaning: '아주 생기 있게' },
+  { species: 'panda', name: '안단테', animal: '판다', meaning: '걷는 빠르기로' },
+  { species: 'penguin', name: '폴카', animal: '펭귄', meaning: '통통 튀는 두 박자 춤곡' },
+  { species: 'koala', name: '라르고', animal: '코알라', meaning: '아주 느리게' },
+  { species: 'lion', name: '포르테', animal: '사자', meaning: '세게' },
+  { species: 'sheep', name: '돌체', animal: '양', meaning: '부드럽고 달콤하게' },
 ];
 
 /** 고르지 않은 방문자에게 보이는 캐릭터 */
@@ -29,9 +43,10 @@ export function isSpecies(value: unknown): value is Species {
   return PLUSH_CAST.some((c) => c.species === value);
 }
 
-export function speciesName(species: Species): string {
-  return PLUSH_CAST.find((c) => c.species === species)?.name ?? '';
+export function plushCharacter(species: Species): PlushCharacter {
+  return PLUSH_CAST.find((c) => c.species === species) ?? PLUSH_CAST[0];
 }
+
 export type Joint = 'earL' | 'earR' | 'armL' | 'armR' | 'footL' | 'footR' | 'tail';
 
 type V3 = [number, number, number];

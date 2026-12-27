@@ -162,7 +162,7 @@ export default function CharacterGallery() {
           </div>
         </div>
         <ul className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
-          {PLUSH_CAST.map(({ species, name }, index) => (
+          {PLUSH_CAST.map(({ species, name, animal }, index) => (
             <Card
               key={species}
               render={(active) => (
@@ -172,7 +172,10 @@ export default function CharacterGallery() {
               )}
             >
               <div data-character={species} className="px-4 py-3 md:px-5 md:py-4">
-                <p className="text-[16px] font-bold md:text-[18px]">{name}</p>
+                <p className="text-[16px] font-bold md:text-[18px]">
+                  {name}
+                  <span className="ml-1.5 text-[13px] font-semibold text-[#4A4C78] md:text-[14px]">{animal}</span>
+                </p>
                 <p className="mt-0.5 text-[12.5px] leading-snug text-[#4A4C78] md:text-[13.5px]">{NOTES[species]}</p>
               </div>
             </Card>

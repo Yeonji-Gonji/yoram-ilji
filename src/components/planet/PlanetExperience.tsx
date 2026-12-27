@@ -30,7 +30,7 @@ import {
 } from '@/lib/weather';
 import CharacterPicker from './CharacterPicker';
 import PlanetScene, { type PlanetControl } from './PlanetScene';
-import { DEFAULT_SPECIES, isSpecies, speciesName, type Species } from './plush/species';
+import { DEFAULT_SPECIES, isSpecies, plushCharacter, type Species } from './plush/species';
 import { SITES, STAR_SPOTS } from './world';
 
 export interface ProjectBrief {
@@ -787,11 +787,11 @@ export default function PlanetExperience({ projects }: { projects: Record<string
               type="button"
               data-planet-character
               onClick={openPicker}
-              aria-label={`캐릭터 바꾸기. 지금은 ${speciesName(character)}`}
+              aria-label={`캐릭터 바꾸기. 지금은 ${plushCharacter(character).animal} ${plushCharacter(character).name}`}
               className="mt-2 flex items-center gap-1.5 rounded-full bg-[#1B1A4A]/60 py-1.5 pl-3 pr-3.5 text-[12.5px] font-semibold backdrop-blur-sm"
             >
               <span className="opacity-75">캐릭터</span>
-              {speciesName(character)}
+              {plushCharacter(character).name}
               <span className="opacity-75">· 바꾸기</span>
             </button>
           )}

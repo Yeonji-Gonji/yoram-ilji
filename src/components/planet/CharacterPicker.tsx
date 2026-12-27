@@ -12,7 +12,7 @@ import { Environment, Lightformer } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import Plush, { type PlushMotion } from './plush/Plush';
-import { PLUSH_CAST, plushModel, speciesName, type Species } from './plush/species';
+import { PLUSH_CAST, plushCharacter, plushModel, type Species } from './plush/species';
 
 interface Slot {
   /** 칸 가운데의 가로 좌표와 칸 바닥의 세로 좌표(캔버스 가운데가 원점, 위쪽이 양수) */
@@ -115,6 +115,7 @@ export default function CharacterPicker({ current, first, onPick, onClose }: Cha
   }, []);
 
   const previewSlot = slots[PREVIEW];
+  const picked = plushCharacter(chosen);
   const thumbShells = coarse ? 6 : 8;
   const previewShells = coarse ? 12 : 20;
 
@@ -168,15 +169,19 @@ export default function CharacterPicker({ current, first, onPick, onClose }: Cha
           >
             <span className="absolute bottom-[3%] left-1/2 h-[11%] w-[56%] max-w-[17rem] -translate-x-1/2 rounded-[50%] bg-[#12113A]/45" />
           </div>
-          <p aria-live="polite" className="text-center text-[19px] font-bold md:text-[22px]">
-            {speciesName(chosen)}
+          <p aria-live="polite" className="text-center">
+            <span className="text-[19px] font-bold md:text-[22px]">{picked.name}</span>
+            <span className="ml-2 text-[13px] font-semibold text-[#FFF8EE]/75 md:text-[14.5px]">{picked.animal}</span>
+            <span className="mt-0.5 block text-[12.5px] text-[#FFF8EE]/70 md:text-[13.5px] [@media(max-height:500px)]:hidden">
+              음악 용어 · {picked.meaning}
+            </span>
           </p>
         </div>
 
         <div className="mt-3 landscape:mt-0 landscape:flex-1">
           <fieldset className="grid grid-cols-4 gap-2 md:gap-3">
             <legend className="sr-only">캐릭터</legend>
-            {PLUSH_CAST.map(({ species, name }) => (
+            {PLUSH_CAST.map(({ species, name, animal }) => (
               <label
                 key={species}
                 data-character={species}
@@ -199,7 +204,10 @@ export default function CharacterPicker({ current, first, onPick, onClose }: Cha
                     <span className="absolute inset-[28%] animate-pulse rounded-full bg-current opacity-15" />
                   )}
                 </span>
-                <span className="pb-1.5 text-[12.5px] font-semibold md:pb-2.5 md:text-[14.5px]">{name}</span>
+                <span className="pb-1.5 text-[12.5px] font-semibold md:pb-2.5 md:text-[14.5px]">
+                  {name}
+                  <span className="sr-only">, {animal}</span>
+                </span>
               </label>
             ))}
           </fieldset>
