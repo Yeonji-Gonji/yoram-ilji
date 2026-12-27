@@ -15,6 +15,7 @@ import {
   ExtrudeGeometry,
   IcosahedronGeometry,
   Matrix4,
+  OctahedronGeometry,
   Quaternion,
   Shape,
   SphereGeometry,
@@ -302,18 +303,8 @@ export function buildShop(): Built {
   k.add(box(0.3, 0.18, 0.21), P.cream, { at: [0, 0.1, 0] });
   k.add(box(0.33, 0.026, 0.24), P.coral, { at: [0, 0.203, 0] });
   k.add(box(0.2, 0.06, 0.03), P.white, { at: [0, 0.246, 0.09] });
-  // 동전 간판
-  k.add(cyl(0.066, 0.066, 0.02, 16), P.yellow, {
-    at: [0, 0.335, 0.09],
-    rot: [Math.PI / 2, 0, 0],
-    smooth: true,
-  });
-  k.add(cyl(0.046, 0.046, 0.026, 16), P.gold, {
-    at: [0, 0.335, 0.09],
-    rot: [Math.PI / 2, 0, 0],
-    smooth: true,
-  });
-  k.add(box(0.012, 0.05, 0.03), P.yellow, { at: [0, 0.335, 0.09] });
+  // 동전 간판은 buildCoin 으로 따로 만들어 돌립니다. 여기에는 받침만 둡니다.
+  k.add(box(0.012, 0.02, 0.012), P.navy, { at: [0, 0.284, 0.09] });
   // 차양
   for (let i = 0; i < 6; i++) {
     k.add(box(0.05, 0.012, 0.1), i % 2 === 0 ? P.coral : P.white, {
@@ -359,12 +350,9 @@ export function buildBlocks(): Built {
   cube(0.062, 0.012 + s, 0, P.blue, 0.1, false);
   cube(0, 0.012 + s * 2, 0.004, P.coral, 0.22, true);
   k.add(box(0.045, 0.085, 0.008), P.navy, { at: [0, 0.055, s / 2 + 0.004] });
-  // 크레인
-  k.add(box(0.026, 0.46, 0.026), P.gold, { at: [0.25, 0.23, -0.05] });
-  k.add(box(0.34, 0.02, 0.02), P.gold, { at: [0.12, 0.45, -0.05] });
-  k.add(box(0.05, 0.045, 0.04), P.navy, { at: [0.29, 0.45, -0.05] });
-  k.add(box(0.004, 0.09, 0.004), P.navy, { at: [-0.02, 0.4, -0.05] });
-  k.add(box(0.075, 0.075, 0.075), P.teal, { at: [-0.02, 0.33, -0.05], rot: [0, 0.4, 0] });
+  // 크레인 기둥. 팔과 매단 블록은 buildCraneArm, buildCraneLoad 로 따로 만들어 움직입니다.
+  k.add(box(0.026, 0.54, 0.026), P.gold, { at: [CRANE_PIVOT[0], 0.27, CRANE_PIVOT[2]] });
+  k.add(box(0.05, 0.02, 0.05), P.navy, { at: [CRANE_PIVOT[0], 0.03, CRANE_PIVOT[2]] });
   // 바닥에 놓인 블록
   k.add(box(0.06, 0.06, 0.06), P.yellow, { at: [-0.22, 0.04, 0.13], rot: [0, 0.5, 0] });
   k.add(box(0.05, 0.05, 0.05), P.coral, { at: [0.2, 0.036, 0.16], rot: [0, -0.3, 0] });
@@ -389,11 +377,9 @@ export function buildDome(): Built {
     k.add(cyl(0.005, 0.005, 0.26, 5), P.white, { at: [x, 0.14, z] });
     k.add(cone(0.028, 0.06, 3), color, { at: [x + 0.03, 0.245, z], rot: [0, 0, -Math.PI / 2] });
   });
-  // 전시대
+  // 전시대. 위에 뜬 전시물은 buildExhibit 로 따로 만들어 돌립니다.
   k.add(box(0.05, 0.05, 0.05), P.white, { at: [0.2, 0.036, 0.19] });
-  k.add(ball(0.03, 0), P.teal, { at: [0.2, 0.095, 0.19] });
   k.add(box(0.05, 0.04, 0.05), P.white, { at: [-0.2, 0.032, 0.2] });
-  k.add(cone(0.028, 0.055, 4), P.yellow, { at: [-0.2, 0.08, 0.2] });
   return finish(k, glow);
 }
 
@@ -681,5 +667,162 @@ export function buildDinghy(): BufferGeometry {
     scale: [1, 1.45, 1],
   });
   k.add(cyl(0.09, 0.09, 0.006, 12), P.wood, { at: [0, 0.03, 0], scale: [1, 1, 1.4] });
+  return k.build();
+}
+
+/* ------------------------------------------------------------------ 따로 움직이는 부품 */
+
+/** 얇은 판을 삼각형으로 직접 그립니다. 양쪽에서 보이도록 앞뒤 면을 모두 만듭니다. */
+function sheet(triangles: Triple[][]): BufferGeometry {
+  const data: number[] = [];
+  for (const [a, b, c] of triangles) data.push(...a, ...b, ...c, ...a, ...c, ...b);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(data), 3));
+  return g;
+}
+
+/** 상점 간판의 동전. 가운데가 원점이라 세로축으로 돌리면 제자리에서 돕니다. */
+export function buildCoin(): BufferGeometry {
+  const k = new Kit();
+  k.add(cyl(0.066, 0.066, 0.02, 16), P.yellow, { rot: [Math.PI / 2, 0, 0], smooth: true });
+  k.add(cyl(0.046, 0.046, 0.026, 16), P.gold, { rot: [Math.PI / 2, 0, 0], smooth: true });
+  k.add(box(0.012, 0.05, 0.03), P.yellow);
+  return k.build();
+}
+
+/** 크레인 팔이 도는 축의 자리(블록 공방 기준) */
+export const CRANE_PIVOT: Triple = [0.25, 0.55, -0.05];
+/** 축에서 블록을 매단 자리까지의 거리 */
+export const CRANE_REACH = 0.256;
+
+/** 크레인 팔. 축이 원점이고 팔은 -x 쪽으로 뻗습니다. */
+export function buildCraneArm(): BufferGeometry {
+  const k = new Kit();
+  k.add(box(0.37, 0.02, 0.02), P.gold, { at: [-0.125, 0, 0] });
+  k.add(box(0.05, 0.045, 0.04), P.navy, { at: [0.045, 0.004, 0] });
+  k.add(box(0.02, 0.06, 0.02), P.gold, { at: [0, 0.03, 0] });
+  k.add(box(0.2, 0.006, 0.006), P.navy, { at: [-0.1, 0.035, 0], rot: [0, 0, 0.27] });
+  k.add(box(0.03, 0.014, 0.028), P.navy, { at: [-CRANE_REACH, -0.014, 0] });
+  return k.build();
+}
+
+/** 크레인 줄. 위 끝이 원점이고 길이 1 이라 세로로 늘려 씁니다. */
+export function buildCraneCable(): BufferGeometry {
+  const k = new Kit();
+  k.add(box(0.004, 1, 0.004), P.navy, { at: [0, -0.5, 0] });
+  return k.build();
+}
+
+/** 크레인에 매단 블록. 윗면 가운데가 원점입니다. */
+export function buildCraneLoad(): BufferGeometry {
+  const k = new Kit();
+  k.add(box(0.075, 0.075, 0.075), P.teal, { at: [0, -0.0375, 0] });
+  k.add(box(0.03, 0.008, 0.03), P.navy, { at: [0, 0.002, 0] });
+  return k.build();
+}
+
+/** 전시 돔 위에 뜬 보석 모양 전시물(스스로 빛나는 재질용) */
+export function buildGem(): BufferGeometry {
+  const k = new Kit();
+  k.addFaces(
+    new OctahedronGeometry(0.05, 0),
+    ['#E8FBFF', '#A8ECF5', '#7FD9EE'],
+    (f) => (f * 5) % 3,
+    { scale: [1, 1.25, 1] },
+  );
+  return k.build();
+}
+
+/** 보석 둘레를 도는 고리(스스로 빛나는 재질용) */
+export function buildHalo(): BufferGeometry {
+  const k = new Kit();
+  k.add(new TorusGeometry(0.095, 0.0045, 5, 30), P.glow, { rot: [Math.PI / 2, 0, 0] });
+  return k.build();
+}
+
+/** 전시대 위에 뜬 전시물 두 가지 */
+export function buildExhibit(variant: number): BufferGeometry {
+  const k = new Kit();
+  if (variant === 0) k.add(ball(0.03, 0), P.teal);
+  else k.add(cone(0.03, 0.055, 4), P.yellow);
+  return k.build();
+}
+
+/** 수영하는 사람. +x 쪽이 머리이고 수면이 y = 0 입니다. */
+export function buildSwimmer(): BufferGeometry {
+  const k = new Kit();
+  k.add(box(0.042, 0.008, 0.02), P.navy, { at: [-0.014, -0.001, 0] });
+  k.add(ball(0.013, 1), '#F6D9B8', { at: [0.016, 0.005, 0] });
+  k.add(new SphereGeometry(0.0145, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), P.coral, {
+    at: [0.017, 0.006, 0],
+    rot: [0, 0, -0.5],
+  });
+  k.add(ball(0.006, 0), P.white, { at: [-0.04, 0.003, 0.006] });
+  k.add(ball(0.005, 0), P.white, { at: [-0.046, 0.002, -0.006] });
+  return k.build();
+}
+
+/** 수영하는 사람의 두 팔. 어깨가 원점이고 옆 방향 축으로 돌리면 팔을 젓습니다. */
+export function buildSwimmerArms(): BufferGeometry {
+  const k = new Kit();
+  k.add(box(0.03, 0.005, 0.005), '#F6D9B8', { at: [0.015, 0, 0.013] });
+  k.add(box(0.03, 0.005, 0.005), '#F6D9B8', { at: [-0.015, 0, -0.013] });
+  return k.build();
+}
+
+/** 수영장에 뜬 오리 장난감. +x 쪽이 머리입니다. */
+export function buildDuck(): BufferGeometry {
+  const k = new Kit();
+  k.add(ball(0.016, 1), P.yellow, { at: [0, 0.006, 0], scale: [1.25, 0.85, 1] });
+  k.add(ball(0.011, 1), P.yellow, { at: [0.013, 0.022, 0] });
+  k.add(cone(0.005, 0.012, 5), P.coral, { at: [0.027, 0.02, 0], rot: [0, 0, -Math.PI / 2] });
+  k.add(cone(0.007, 0.014, 4), P.gold, { at: [-0.02, 0.012, 0], rot: [0, 0, 1.1] });
+  return k.build();
+}
+
+/** 도서관 위를 떠다니는 책 한 권. 가운데가 원점입니다. */
+export function buildBook(color: string): BufferGeometry {
+  const k = new Kit();
+  book(k, color, 0.075, 0.02, 0.055, [0, 0, 0], [0, 0, 0]);
+  return k.build();
+}
+
+/** 종이비행기. +z 쪽이 앞입니다. */
+export function buildPaperPlane(): BufferGeometry {
+  const k = new Kit();
+  const nose: Triple = [0, 0, 0.06];
+  const tail: Triple = [0, 0, -0.045];
+  const keel: Triple = [0, -0.02, -0.045];
+  const left: Triple = [-0.042, 0.006, -0.045];
+  const right: Triple = [0.042, 0.006, -0.045];
+  k.addFaces(
+    sheet([
+      [nose, tail, left],
+      [nose, right, tail],
+      [nose, keel, tail],
+    ]),
+    [P.white, '#E9E2F5', '#D8D0EA'],
+    (f) => Math.floor(f / 2),
+  );
+  return k.build();
+}
+
+/** 갈매기. +z 쪽이 앞이고, 세로로 늘렸다 줄이면 날갯짓처럼 보입니다. */
+export function buildGull(): BufferGeometry {
+  const k = new Kit();
+  const wing = (side: number): Triple[][] => [
+    [
+      [0, 0, 0.012],
+      [0, 0, -0.012],
+      [side * 0.03, 0.012, 0],
+    ],
+    [
+      [side * 0.03, 0.012, 0.008],
+      [side * 0.03, 0.012, -0.008],
+      [side * 0.058, 0.002, -0.004],
+    ],
+  ];
+  k.add(sheet([...wing(-1), ...wing(1)]), P.white);
+  k.add(box(0.006, 0.006, 0.026), '#E9E2F5', { at: [0, -0.002, 0] });
   return k.build();
 }

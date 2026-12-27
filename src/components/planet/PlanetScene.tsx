@@ -26,14 +26,17 @@ import {
   Quaternion,
   ShaderMaterial,
   Vector3,
+  type DirectionalLight,
   type Group,
+  type HemisphereLight,
   type InstancedMesh,
   type Mesh,
   type PerspectiveCamera,
+  type PointLight,
 } from 'three';
+import { createDaylight, DAY_LENGTH, sampleDaylight, type Daylight } from './daylight';
 import { createFbm, createRandom } from './noise';
 import {
-  ball,
   buildBlocks,
   buildBush,
   buildCloud,
@@ -54,11 +57,11 @@ import {
   buildStar,
   buildWindmillBlades,
   buildWindmillTower,
-  Kit,
-  PALETTE,
   type Built,
 } from './kit';
 import Resident, { type ResidentMotion } from './Resident';
+import SiteExtras from './SiteExtras';
+import { Moon, ShootingStar, SkyBackdrop, SkyStars } from './Sky';
 import {
   angleBetween,
   frameAt,
@@ -88,6 +91,8 @@ export interface PlanetControl {
   hop: boolean;
   /** 화면이 가로로 넓으면 참. 행성을 오른쪽으로 밀어 글 자리를 냅니다. */
   wide: boolean;
+  /** 움직임 줄이기 설정이 켜져 있으면 참. 큰 움직임을 빼고 바로 옮깁니다. */
+  calm: boolean;
   collected: boolean[];
   onCollect: (index: number) => void;
   /** 걷기에서 캐릭터가 구역 건물 가까이 오거나 멀어지면 부릅니다. 가까운 곳이 없으면 -1 */
@@ -99,6 +104,7 @@ export interface PlanetControl {
 interface PlanetSceneProps {
   control: RefObject<PlanetControl>;
   activeStop: number;
+  calm: boolean;
   onSelectStop: (index: number) => void;
 }
 
@@ -123,6 +129,16 @@ const STOP_QUATS = SITES.map(stopQuaternion);
 const STOP_SPOTS = SITES.map(spotDir);
 /** 첫 구역은 행성 전체를 멀리서 보고, 나머지는 가까이에서 봅니다. */
 const STOP_ZOOM = SITES.map((_, i) => (i === 0 ? 0 : 1));
+/** 밤에 건물 앞을 비추는 등불의 자리. 가까운 나무만 하얗게 뜨지 않도록 높이 둡니다. */
+const LAMP_SPOTS = SITES.map((s) =>
+  s.dir
+    .clone()
+    .multiplyScalar(PLANET_RADIUS + SITE_HEIGHT + 0.6)
+    .addScaledVector(frameAt(s.dir, s.yaw).front, 0.3),
+);
+/** 낮에 불 꺼진 창이 띠는 빛깔. 창의 꼭짓점 색에 곱해집니다. */
+const WINDOW_DAY = new Color().setRGB(0.42, 0.66, 1.5);
+const WINDOW_LIT = new Color().setRGB(1, 1, 1);
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
@@ -242,14 +258,14 @@ function Ocean() {
   return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 
-function Atmosphere() {
+function Atmosphere({ day }: { day: Daylight }) {
   const material = useMemo(
     () =>
       new ShaderMaterial({
         side: BackSide,
         transparent: true,
         depthWrite: false,
-        uniforms: { uColor: { value: new Color('#DCE6FF') } },
+        uniforms: { uColor: { value: day.air } },
         vertexShader: `
           varying vec3 vNormal;
           varying vec3 vView;
@@ -269,7 +285,7 @@ function Atmosphere() {
             gl_FragColor = vec4(uColor, glow * glow * 0.55);
           }`,
       }),
-    [],
+    [day],
   );
   return (
     <mesh material={material} scale={PLANET_RADIUS * 1.2}>
@@ -395,7 +411,7 @@ function useShared() {
   );
 }
 
-function LighthouseBeam() {
+function LighthouseBeam({ day }: { day: Daylight }) {
   const ref = useRef<Group>(null);
   const geometry = useMemo(() => {
     const g = new ConeGeometry(0.11, 1.15, 16, 1, true);
@@ -410,7 +426,7 @@ function LighthouseBeam() {
         depthWrite: false,
         blending: AdditiveBlending,
         side: DoubleSide,
-        uniforms: { uColor: { value: new Color('#FFF1B8') } },
+        uniforms: { uColor: { value: new Color('#FFF1B8') }, uPower: { value: 0.2 } },
         vertexShader: `
           varying float vAlong;
           void main() {
@@ -419,16 +435,19 @@ function LighthouseBeam() {
           }`,
         fragmentShader: `
           uniform vec3 uColor;
+          uniform float uPower;
           varying float vAlong;
           void main() {
             float fade = pow(1.0 - clamp(vAlong, 0.0, 1.0), 1.6);
-            gl_FragColor = vec4(uColor, fade * 0.16);
+            gl_FragColor = vec4(uColor, fade * uPower);
           }`,
       }),
     [],
   );
   useFrame((_, delta) => {
     if (ref.current) ref.current.rotation.y += delta * 0.9;
+    // 어두울수록 불빛이 또렷합니다.
+    material.uniforms.uPower.value = 0.03 + day.stars * 0.24;
   });
   return (
     <group ref={ref} position={[0, 0.478, 0]}>
@@ -499,11 +518,13 @@ interface SiteBuildingProps {
   site: Site;
   index: number;
   active: boolean;
+  calm: boolean;
+  day: Daylight;
   materials: ReturnType<typeof useShared>;
   onSelect: (index: number) => void;
 }
 
-function SiteBuilding({ site, index, active, materials, onSelect }: SiteBuildingProps) {
+function SiteBuilding({ site, index, active, calm, day, materials, onSelect }: SiteBuildingProps) {
   const built = useMemo(() => BUILDERS[site.kind](), [site.kind]);
   const matrix = useMemo(
     () => placeMatrix(site.dir, PLANET_RADIUS + SITE_HEIGHT, site.yaw, 1),
@@ -513,11 +534,22 @@ function SiteBuilding({ site, index, active, materials, onSelect }: SiteBuilding
   const marker = useRef<Mesh>(null);
   const [hovered, setHovered] = useState(false);
   const pop = useRef(1);
+  const bounce = useRef({ start: -1, wasActive: false });
   useFrame(({ clock }, delta) => {
     if (!inner.current) return;
     const target = hovered ? 1.06 : 1;
     pop.current += (target - pop.current) * (1 - Math.exp(-delta * 12));
-    inner.current.scale.setScalar(pop.current);
+    // 이 구역이 앞에 오면 건물이 한 번 통 하고 튑니다.
+    if (active && !bounce.current.wasActive && !calm) bounce.current.start = clock.elapsedTime;
+    bounce.current.wasActive = active;
+    let squash = 0;
+    if (bounce.current.start >= 0) {
+      const u = (clock.elapsedTime - bounce.current.start) / 0.75;
+      if (u >= 1) bounce.current.start = -1;
+      else squash = Math.sin(u * Math.PI * 3) * (1 - u) * (1 - u) * 0.085;
+    }
+    const wide = pop.current * (1 - squash * 0.5);
+    inner.current.scale.set(wide, pop.current * (1 + squash), wide);
     if (marker.current) {
       marker.current.visible = active;
       marker.current.position.y = MARKER_HEIGHT[site.kind] + Math.sin(clock.elapsedTime * 2.4) * 0.025;
@@ -545,8 +577,9 @@ function SiteBuilding({ site, index, active, materials, onSelect }: SiteBuilding
         <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />
         {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
         {site.kind === 'rocket' && <RocketShip materials={materials} />}
+        <SiteExtras kind={site.kind} active={active} calm={calm} materials={materials} />
       </group>
-      {site.kind === 'lighthouse' && <LighthouseBeam />}
+      {site.kind === 'lighthouse' && <LighthouseBeam day={day} />}
       <mesh ref={marker} visible={false} material={MARKER_MATERIAL}>
         <octahedronGeometry args={[0.035, 0]} />
       </mesh>
@@ -558,17 +591,22 @@ const MARKER_MATERIAL = new MeshBasicMaterial({ color: '#FFE27A', toneMapped: fa
 const MARKER_HEIGHT: Record<SiteKind, number> = {
   rocket: 0.72,
   lighthouse: 0.72,
-  shop: 0.5,
-  blocks: 0.6,
-  dome: 0.38,
+  shop: 0.54,
+  blocks: 0.72,
+  dome: 0.48,
   pool: 0.3,
-  library: 0.48,
-  post: 0.48,
+  library: 0.5,
+  post: 0.5,
 };
 
 /* ------------------------------------------------------------------ 하늘과 움직이는 것 */
 
-function Clouds() {
+/** 장면 전체가 함께 보는 값. 지금 카메라가 건물에 얼마나 다가가 있는지(0 이면 멀리, 1 이면 가까이) */
+interface Focus {
+  zoom: number;
+}
+
+function Clouds({ planet, focus }: { planet: RefObject<Group | null>; focus: Focus }) {
   const clouds = useMemo(() => {
     const random = createRandom(71);
     return Array.from({ length: 9 }, (_, i) => {
@@ -592,15 +630,25 @@ function Clouds() {
   );
   const refs = useRef<Array<Group | null>>([]);
   const dir = useMemo(() => new Vector3(), []);
+  const seen = useMemo(() => new Vector3(), []);
+  const size = useMemo(() => new Vector3(), []);
   useFrame(({ clock }) => {
     clouds.forEach((cloud, i) => {
       const g = refs.current[i];
       if (!g) return;
       dir.copy(cloud.start).applyAxisAngle(cloud.axis, cloud.phase + clock.elapsedTime * cloud.speed);
+      // 가까이 보는 건물 앞을 지나는 구름은 작아지며 비켜서 건물을 가리지 않습니다.
+      let clear = 1;
+      if (planet.current && focus.zoom > 0.01) {
+        seen.copy(dir).applyQuaternion(planet.current.quaternion);
+        clear = 1 - focus.zoom * (1 - smoothstep(0.34, 0.7, angleBetween(seen, ANCHOR)));
+      }
+      const scale = Math.max(0.0001, cloud.scale * clear);
       const f = frameAt(dir, cloud.phase);
+      g.visible = clear > 0.02;
       g.matrix
         .makeBasis(f.right, f.up, f.front)
-        .scale(new Vector3(cloud.scale, cloud.scale, cloud.scale))
+        .scale(size.set(scale, scale, scale))
         .setPosition(dir.multiplyScalar(PLANET_RADIUS + cloud.altitude));
       g.matrixWorldNeedsUpdate = true;
     });
@@ -673,51 +721,6 @@ function Sailboat({ materials }: { materials: ReturnType<typeof useShared> }) {
   );
 }
 
-function Moon() {
-  const ref = useRef<Group>(null);
-  const geometry = useMemo(() => {
-    const k = new Kit();
-    k.addFaces(ball(0.2, 1), ['#EFEAF8', '#D9D2EA', '#C8BFE0'], (f) => (f * 5) % 3);
-    return k.build();
-  }, []);
-  const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
-  useFrame(({ clock }) => {
-    if (!ref.current) return;
-    const a = clock.elapsedTime * 0.05 + 0.9;
-    ref.current.position.set(Math.cos(a) * 5.2, 3.1 + Math.sin(a * 0.7) * 0.4, -5.5 + Math.sin(a) * 1.2);
-    ref.current.rotation.y = clock.elapsedTime * 0.2;
-  });
-  return (
-    <group ref={ref}>
-      <mesh geometry={geometry} material={material} />
-    </group>
-  );
-}
-
-function SkyStars() {
-  const geometry = useMemo(() => {
-    const random = createRandom(5);
-    const count = 420;
-    const data = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const y = 0.12 + random() * 0.88;
-      const phi = random() * Math.PI * 2;
-      const r = Math.sqrt(1 - y * y);
-      data[i * 3] = r * Math.cos(phi) * 40;
-      data[i * 3 + 1] = y * 40;
-      data[i * 3 + 2] = r * Math.sin(phi) * 40 - 8;
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(data, 3));
-    return g;
-  }, []);
-  return (
-    <points geometry={geometry}>
-      <pointsMaterial color="#FFFFFF" size={2} sizeAttenuation={false} transparent opacity={0.75} depthWrite={false} />
-    </points>
-  );
-}
-
 function StarPickups({ control }: { control: RefObject<PlanetControl> }) {
   const geometry = useMemo(buildStar, []);
   const material = useMemo(() => new MeshBasicMaterial({ color: '#FFE27A', toneMapped: false }), []);
@@ -766,10 +769,15 @@ function StarPickups({ control }: { control: RefObject<PlanetControl> }) {
 
 const VIEW_UP = new Vector3(0, 1, -0.35);
 
-export default function PlanetScene({ control, activeStop, onSelectStop }: PlanetSceneProps) {
+export default function PlanetScene({ control, activeStop, calm, onSelectStop }: PlanetSceneProps) {
   const materials = useShared();
+  const day = useMemo(createDaylight, []);
   const planet = useRef<Group>(null);
   const resident = useRef<Group>(null);
+  const hemiLight = useRef<HemisphereLight>(null);
+  const sunLight = useRef<DirectionalLight>(null);
+  const rimLight = useRef<DirectionalLight>(null);
+  const lamp = useRef<PointLight>(null);
   const motion = useRef<ResidentMotion>({ speed: 0, onWater: false, hopStart: -1, waveStart: -1 });
   const { camera, size } = useThree();
 
@@ -784,9 +792,11 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
       ready: false,
       near: -1,
       born: -1,
+      time: 0,
     }),
     [],
   );
+  const focus = useMemo<Focus>(() => ({ zoom: 0 }), []);
 
   const tmp = useMemo(
     () => ({
@@ -826,8 +836,28 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
     if (!state.ready) {
       p.quaternion.copy(STOP_QUATS[Math.round(progress)]);
       state.local.copy(STOP_SPOTS[Math.round(progress)]);
+      state.time = progress;
       state.ready = true;
     }
+
+    // 하루: 둘러보기에서는 구역 위치가 곧 시간이고, 걷기에서는 시간이 저절로 흐릅니다.
+    if (play) {
+      state.time = (state.time + dt * (DAY_LENGTH / 150)) % DAY_LENGTH;
+    } else {
+      const gap = ((progress - state.time + DAY_LENGTH * 1.5) % DAY_LENGTH) - DAY_LENGTH / 2;
+      state.time = (state.time + gap * (1 - Math.exp(-dt * 3.2)) + DAY_LENGTH) % DAY_LENGTH;
+    }
+    sampleDaylight(state.time, day);
+    if (hemiLight.current && sunLight.current && rimLight.current) {
+      hemiLight.current.color.copy(day.hemiSky);
+      hemiLight.current.groundColor.copy(day.hemiGround);
+      hemiLight.current.intensity = day.hemi;
+      sunLight.current.color.copy(day.sun);
+      sunLight.current.intensity = day.sunPower;
+      rimLight.current.color.copy(day.rim);
+      rimLight.current.intensity = day.rimPower;
+    }
+    materials.glow.color.copy(WINDOW_DAY).lerp(WINDOW_LIT, day.glow);
 
     if (ctrl.warp) {
       state.local.copy(ctrl.warp).normalize();
@@ -840,12 +870,12 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
     if (!play) {
       // 행성: 스크롤 위치에 맞는 방향으로 부드럽게 돕니다.
       tmp.target.copy(STOP_QUATS[i0]).slerp(STOP_QUATS[i0 + 1], frac);
-      const sway = Math.max(0, 1 - progress * 2);
+      const sway = ctrl.calm ? 0 : Math.max(0, 1 - progress * 2);
       if (sway > 0) {
         tmp.step.setFromAxisAngle(ANCHOR, Math.sin(t * 0.22) * 0.5 * sway);
         tmp.target.premultiply(tmp.step);
       }
-      p.quaternion.slerp(tmp.target, 1 - Math.exp(-dt * 4.2));
+      p.quaternion.slerp(tmp.target, 1 - Math.exp(-dt * (ctrl.calm ? 14 : 4.2)));
 
       // 캐릭터: 지금 구역의 건물 앞으로 걸어갑니다.
       const goal = STOP_SPOTS[Math.round(progress)];
@@ -937,7 +967,7 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
     tmp.right.crossVectors(tmp.up, tmp.fwd).normalize();
     tmp.basis.makeBasis(tmp.right, tmp.up, tmp.fwd);
     if (state.born < 0) state.born = t;
-    const grow = Math.min(1, (t - state.born) / 1.2);
+    const grow = ctrl.calm ? 1 : Math.min(1, (t - state.born) / 1.2);
     const k = grow - 1;
     const pop = grow >= 1 ? 1 : 1 + 2.4 * k * k * k + 1.4 * k * k;
     p.scale.setScalar(Math.max(0.001, pop));
@@ -947,6 +977,7 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
 
     // 카메라
     const zoom = play ? 1 : STOP_ZOOM[i0] + (STOP_ZOOM[i0 + 1] - STOP_ZOOM[i0]) * frac;
+    focus.zoom = zoom;
     const surface = PLANET_RADIUS + SITE_HEIGHT;
     const portrait = size.width < size.height;
     if (play) {
@@ -960,7 +991,24 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
       tmp.camPos.set(0, 1.1 * (1 - zoom), far * (1 - zoom));
       tmp.camPos.addScaledVector(tmp.want.set(0, 0.5, near), zoom).add(tmp.look);
     }
-    const ease = 1 - Math.exp(-dt * 3.6);
+    // 등불: 지금 구역(걷기에서는 가장 가까운 구역)의 건물 앞을 비춥니다.
+    if (lamp.current) {
+      let spot = Math.round(progress);
+      if (play) {
+        let best = Infinity;
+        for (let i = 0; i < SITES.length; i++) {
+          const a = angleBetween(state.local, SITES[i].dir);
+          if (a < best) {
+            best = a;
+            spot = i;
+          }
+        }
+      }
+      lamp.current.position.lerp(LAMP_SPOTS[spot], 1 - Math.exp(-dt * 6));
+      lamp.current.intensity = day.lamp * 0.5;
+    }
+
+    const ease = 1 - Math.exp(-dt * (ctrl.calm ? 12 : 3.6));
     camera.position.lerp(tmp.camPos, ease);
     state.look.lerp(tmp.look, ease);
     camera.lookAt(state.look);
@@ -982,8 +1030,9 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
 
   return (
     <>
-      <hemisphereLight args={['#CBD4FF', '#F4AD7C', 1.55]} />
+      <hemisphereLight ref={hemiLight} args={['#CBD4FF', '#F4AD7C', 1.55]} />
       <directionalLight
+        ref={sunLight}
         position={[-5.5, 7.5, 6]}
         intensity={2.7}
         color="#FFE9CC"
@@ -999,17 +1048,20 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
         shadow-normalBias={0.02}
         shadow-radius={2.2}
       />
-      <directionalLight position={[6, 1.5, -6]} intensity={0.9} color="#93A4FF" />
+      <directionalLight ref={rimLight} position={[6, 1.5, -6]} intensity={0.9} color="#93A4FF" />
 
-      <SkyStars />
-      <Moon />
+      <SkyBackdrop day={day} />
+      <SkyStars day={day} />
+      <ShootingStar day={day} calm={calm} />
+      <Moon day={day} />
 
       <group ref={planet}>
         <Terrain />
         <Ocean />
-        <Atmosphere />
+        <Atmosphere day={day} />
+        <pointLight ref={lamp} color="#FFC98A" intensity={0} distance={1.7} decay={2} />
         <Decor />
-        <Clouds />
+        <Clouds planet={planet} focus={focus} />
         <Windmill materials={materials} />
         <Sailboat materials={materials} />
         <StarPickups control={control} />
@@ -1019,6 +1071,8 @@ export default function PlanetScene({ control, activeStop, onSelectStop }: Plane
             site={s}
             index={i}
             active={i === activeStop}
+            calm={calm}
+            day={day}
             materials={materials}
             onSelect={onSelectStop}
           />

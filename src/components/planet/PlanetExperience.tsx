@@ -132,6 +132,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   const [touch, setTouch] = useState(false);
   const [stick, setStick] = useState<[number, number]>([0, 0]);
   const [near, setNear] = useState(-1);
+  const [calm, setCalm] = useState(false);
 
   const control = useRef<PlanetControl>({
     progress: 0,
@@ -140,6 +141,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     moveY: 0,
     hop: false,
     wide: true,
+    calm: false,
     collected: STAR_SPOTS.map(() => false),
     onCollect: () => {},
     onNear: () => {},
@@ -155,6 +157,9 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     control.current.collected = saved;
     setCollected(saved);
     setTouch(window.matchMedia('(pointer: coarse)').matches);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    control.current.calm = reduced;
+    setCalm(reduced);
     // 주소에 ?debug 를 붙이면 동작 확인 스크립트가 조작 값을 읽고 쓸 수 있습니다.
     if (new URLSearchParams(window.location.search).has('debug')) {
       (window as unknown as { __planet?: PlanetControl }).__planet = control.current;
@@ -202,7 +207,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
 
   const goTo = useCallback((index: number) => {
     const step = spacer.current?.offsetHeight ?? window.innerHeight;
-    window.scrollTo({ top: index * step, behavior: 'smooth' });
+    window.scrollTo({ top: index * step, behavior: control.current.calm ? 'instant' : 'smooth' });
   }, []);
 
   const changeMode = useCallback((next: 'tour' | 'play') => {
@@ -291,9 +296,14 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     <div data-planet-root className="relative z-[200] text-[#2B2D5B]">
       <style>{`
         html.planet-lab header,
-        html.planet-lab canvas:not([data-planet-root] canvas) { display: none !important; }
-        html.planet-lab body { background: #2B2A6B; }
+        html.planet-lab canvas:not([data-planet-root] canvas),
+        body:has([data-planet-root]) header,
+        body:has([data-planet-root]) div.fixed.bg-point { display: none !important; }
+        html.planet-lab body, body:has([data-planet-root]) { background: #2B2A6B; }
         @keyframes planet-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
+        @media (prefers-reduced-motion: reduce) {
+          [data-planet-root] * { animation: none !important; transition-duration: 0.01ms !important; }
+        }
       `}</style>
 
       <div
@@ -314,7 +324,12 @@ export default function PlanetExperience({ projects }: { projects: Record<string
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
           style={{ position: 'fixed', inset: 0, touchAction: playing ? 'none' : 'pan-y' }}
         >
-          <PlanetScene control={control} activeStop={playing ? -1 : active} onSelectStop={goTo} />
+          <PlanetScene
+            control={control}
+            activeStop={playing ? -1 : active}
+            calm={calm}
+            onSelectStop={goTo}
+          />
         </Canvas>
       )}
 
