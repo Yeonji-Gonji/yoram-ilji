@@ -1,28 +1,28 @@
 'use client';
 
 /**
- * 캐릭터 후보를 나란히 보는 시안 화면. 털이 있는 봉제 인형 방식으로 만든 동물 여덟 가지입니다.
+ * 캐릭터 여덟 가지를 크게 나란히 보는 시안 화면. 방문자가 고를 수 있는 동물 인형을 돌려 보며 색과 비율을 다듬을 때 씁니다.
  *
  * 형태는 거리 함수로 빚고(plush/species.ts) 털은 껍질을 겹쳐 그립니다(plush/fur.ts).
- * 어느 동물로 갈지 고르는 단계라 걷기와 숨쉬기만 넣었고, 행성에 올리는 일은 고른 뒤에 합니다.
+ * 방문자가 고르는 화면은 CharacterPicker 이고, 행성 위의 동작은 Resident 가 맡습니다.
  */
 import { Environment, Lightformer } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Group } from 'three';
 import Plush from './plush/Plush';
-import type { Species } from './plush/species';
+import { PLUSH_CAST, type Species } from './plush/species';
 
-const CANDIDATES: Array<{ id: string; species: Species; name: string; note: string }> = [
-  { id: 'A', species: 'cat', name: '고양이', note: '뾰족한 귀, 이마 줄무늬, 흰 가슴과 양말, 긴 꼬리' },
-  { id: 'B', species: 'puppy', name: '강아지', note: '늘어진 갈색 귀, 큰 주둥이, 한쪽 눈의 얼룩' },
-  { id: 'C', species: 'fox', name: '여우', note: '끝이 검은 큰 귀, 뾰족한 주둥이, 끝이 흰 큰 꼬리' },
-  { id: 'D', species: 'panda', name: '판다', note: '둥근 검은 귀, 눈 둘레 무늬, 검은 팔다리' },
-  { id: 'E', species: 'penguin', name: '펭귄', note: '귀 없는 달걀꼴 몸, 주황 부리와 발, 납작한 날개' },
-  { id: 'F', species: 'koala', name: '코알라', note: '솜털이 긴 큰 귀, 세로로 긴 큰 코' },
-  { id: 'G', species: 'lion', name: '사자', note: '얼굴을 두른 긴 갈기, 끝에 술이 달린 꼬리' },
-  { id: 'H', species: 'sheep', name: '양', note: '곱슬한 흰 털, 짙은 얼굴과 다리, 누운 귀' },
-];
+const NOTES: Record<Species, string> = {
+  cat: '뾰족한 귀, 이마 줄무늬, 흰 가슴과 양말, 긴 꼬리',
+  puppy: '늘어진 갈색 귀, 큰 주둥이, 한쪽 눈의 얼룩',
+  fox: '끝이 검은 큰 귀, 뾰족한 주둥이, 끝이 흰 큰 꼬리',
+  panda: '둥근 검은 귀, 눈 둘레 무늬, 검은 팔다리',
+  penguin: '귀 없는 달걀꼴 몸, 주황 부리와 발, 납작한 날개',
+  koala: '솜털이 긴 큰 귀, 세로로 긴 큰 코',
+  lion: '얼굴을 두른 긴 갈기, 끝에 술이 달린 꼬리',
+  sheep: '곱슬한 흰 털, 짙은 얼굴과 다리, 누운 귀',
+};
 
 const FRONT = 0.32;
 
@@ -115,7 +115,7 @@ function Card({ children, render }: { children: ReactNode; render: (active: bool
   );
 }
 
-export default function CharacterCandidates() {
+export default function CharacterGallery() {
   const [spin, setSpin] = useState(true);
   const [walking, setWalking] = useState(false);
   const [shells, setShells] = useState(20);
@@ -137,11 +137,11 @@ export default function CharacterCandidates() {
         <p className="text-[13px] font-bold tracking-[0.14em]">
           CODALOFT <span className="ml-2 rounded-full bg-[#FFF8EE]/20 px-2 py-0.5 text-[11px] tracking-normal">시안</span>
         </p>
-        <h1 className="mt-3 text-[26px] font-bold md:text-[32px]">캐릭터 후보: 동물 인형</h1>
+        <h1 className="mt-3 text-[26px] font-bold md:text-[32px]">캐릭터 여덟 가지: 동물 인형</h1>
         <p className="mt-2 max-w-[46rem] text-[14.5px] leading-relaxed text-[#FFF8EE]/80">
-          방탈출 그래픽 데모의 캐릭터를 만든 방식(둥글게 빚은 몸에 털을 겹겹이 입힌 봉제 인형)으로 만든 동물 여덟
-          가지입니다. 어느 동물로 갈지 고르는 단계이고, 색과 비율, 표정, 행성 위의 동작은 고른 뒤에 다듬습니다. 여덟 가지가
-          모두 아니면 그렇게 알려 주세요.
+          방문자가 고를 수 있는 동물 인형 여덟 가지를 크게 돌려 보는 페이지입니다. 둥글게 빚은 몸에 털을 겹겹이 입혀
+          만들었고, 색과 비율, 표정을 다듬을 때 여기서 확인합니다. 처음 보이는 캐릭터는 고양이이고, 방문자는 작은 행성
+          시안의 선택 화면에서 다른 동물로 바꿉니다.
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <div className="flex rounded-full bg-[#1B1A4A]/70 p-1" role="group" aria-label="보는 방향">
@@ -162,21 +162,18 @@ export default function CharacterCandidates() {
           </div>
         </div>
         <ul className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
-          {CANDIDATES.map(({ id, species, name, note }, index) => (
+          {PLUSH_CAST.map(({ species, name }, index) => (
             <Card
-              key={id}
+              key={species}
               render={(active) => (
                 <Stage spin={spin} active={active}>
                   <Plush species={species} shells={shells} walking={walking} offset={index} />
                 </Stage>
               )}
             >
-              <div data-candidate={id} className="px-4 py-3 md:px-5 md:py-4">
-                <p className="text-[16px] font-bold md:text-[18px]">
-                  <span className="mr-2 text-[#D65B45]">{id}</span>
-                  {name}
-                </p>
-                <p className="mt-0.5 text-[12.5px] leading-snug text-[#4A4C78] md:text-[13.5px]">{note}</p>
+              <div data-character={species} className="px-4 py-3 md:px-5 md:py-4">
+                <p className="text-[16px] font-bold md:text-[18px]">{name}</p>
+                <p className="mt-0.5 text-[12.5px] leading-snug text-[#4A4C78] md:text-[13.5px]">{NOTES[species]}</p>
               </div>
             </Card>
           ))}

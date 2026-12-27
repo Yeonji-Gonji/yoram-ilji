@@ -9,6 +9,29 @@ import type { BufferGeometry } from 'three';
 import { blend, ellipsoid, meshSdf, roundCone, sphere, squash, surfaceAlong, type Sdf } from './sdf';
 
 export type Species = 'cat' | 'puppy' | 'fox' | 'panda' | 'penguin' | 'koala' | 'lion' | 'sheep';
+
+/** 방문자가 고를 수 있는 캐릭터. 적힌 순서가 선택 화면에 놓이는 순서입니다 */
+export const PLUSH_CAST: ReadonlyArray<{ species: Species; name: string }> = [
+  { species: 'cat', name: '고양이' },
+  { species: 'puppy', name: '강아지' },
+  { species: 'fox', name: '여우' },
+  { species: 'panda', name: '판다' },
+  { species: 'penguin', name: '펭귄' },
+  { species: 'koala', name: '코알라' },
+  { species: 'lion', name: '사자' },
+  { species: 'sheep', name: '양' },
+];
+
+/** 고르지 않은 방문자에게 보이는 캐릭터 */
+export const DEFAULT_SPECIES: Species = 'cat';
+
+export function isSpecies(value: unknown): value is Species {
+  return PLUSH_CAST.some((c) => c.species === value);
+}
+
+export function speciesName(species: Species): string {
+  return PLUSH_CAST.find((c) => c.species === species)?.name ?? '';
+}
 export type Joint = 'earL' | 'earR' | 'armL' | 'armR' | 'footL' | 'footR' | 'tail';
 
 type V3 = [number, number, number];

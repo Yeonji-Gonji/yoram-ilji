@@ -7,6 +7,9 @@
  *
  * 둘러보기와 걷기를 오가는 단추는 따로 없습니다. 걷는 키(방향키, WASD)를 누르거나
  * 터치 화면에서 조이스틱을 밀면 바로 걷기가 되고, Esc 나 스크롤로 둘러보기로 돌아옵니다.
+ *
+ * 처음 온 방문자에게는 행성보다 먼저 캐릭터 선택 화면(CharacterPicker)을 띄웁니다.
+ * 고른 캐릭터는 방문자의 브라우저에만 기억하고, 둘러보기의 단추로 언제든 다시 고릅니다.
  */
 import { Canvas } from '@react-three/fiber';
 import Link from 'next/link';
@@ -25,7 +28,9 @@ import {
   type Weather,
   type WeatherKind,
 } from '@/lib/weather';
+import CharacterPicker from './CharacterPicker';
 import PlanetScene, { type PlanetControl } from './PlanetScene';
+import { DEFAULT_SPECIES, isSpecies, speciesName, type Species } from './plush/species';
 import { SITES, STAR_SPOTS } from './world';
 
 export interface ProjectBrief {
@@ -47,6 +52,7 @@ interface Stop {
 }
 
 const STORAGE_KEY = 'codaloft:planet:stars';
+const CHARACTER_KEY = 'codaloft:planet:character';
 const PLACE_NAME: Record<string, string> = {
   shop: '상점',
   blocks: '블록 공방',
@@ -129,6 +135,15 @@ function loadCollected(): boolean[] {
   }
 }
 
+function loadCharacter(): Species | null {
+  try {
+    const raw = window.localStorage.getItem(CHARACTER_KEY);
+    return isSpecies(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 const WEATHER_KINDS: WeatherKind[] = ['clear', 'cloudy', 'fog', 'rain', 'snow', 'storm'];
 /** 조이스틱을 끝까지 민 것으로 치는 거리(픽셀) */
 const STICK_REACH = 52;
@@ -208,6 +223,9 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   const [weatherOpen, setWeatherOpen] = useState(false);
   /** 터치 조이스틱의 고리를 그릴 자리. 손가락이 닿아 있는 동안에만 값이 있습니다. */
   const [pad, setPad] = useState<{ x: number; y: number } | null>(null);
+  const [character, setCharacter] = useState<Species>(DEFAULT_SPECIES);
+  /** 캐릭터 선택 화면. first 는 처음 온 방문자에게 행성보다 먼저 띄운 것이고, change 는 단추로 다시 연 것입니다. */
+  const [picker, setPicker] = useState<'closed' | 'first' | 'change'>('closed');
 
   const control = useRef<PlanetControl>({
     progress: 0,
@@ -224,7 +242,11 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     warp: null,
     weather: FALLBACK_WEATHER,
     nearest: -1,
+    greet: false,
   });
+  /** 선택 화면이 떠 있는 동안에는 걷는 키와 조이스틱을 받지 않습니다. */
+  const picking = useRef(false);
+  const characterButton = useRef<HTMLButtonElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
   const celebrateTimer = useRef<number | undefined>(undefined);
   const keys = useRef(new Set<string>());
@@ -251,6 +273,15 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     // 주소에 ?weather=rain 처럼 붙이면 그 날씨로 미리 봅니다.
     const asked = query.get('weather');
     if (isWeatherKind(asked)) setPreview(asked);
+    // 캐릭터: 주소에 ?character=fox 처럼 붙였거나 전에 고른 기록이 있으면 그대로 쓰고, 없으면 선택 화면부터 띄웁니다.
+    const askedCharacter = query.get('character');
+    const savedCharacter = isSpecies(askedCharacter) ? askedCharacter : loadCharacter();
+    if (savedCharacter) setCharacter(savedCharacter);
+    else if (drawable) {
+      picking.current = true;
+      document.documentElement.style.overflow = 'hidden';
+      setPicker('first');
+    }
     document.documentElement.classList.add('planet-lab');
     return () => {
       document.documentElement.classList.remove('planet-lab');
@@ -302,6 +333,33 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   useEffect(() => {
     control.current.weather = preview === 'live' ? liveWeather : sampleWeather(preview);
   }, [liveWeather, preview]);
+
+  const openPicker = useCallback(() => {
+    if (control.current.mode !== 'tour') return;
+    picking.current = true;
+    document.documentElement.style.overflow = 'hidden';
+    setPicker('change');
+  }, []);
+
+  /** 선택 화면을 닫습니다. 고른 캐릭터가 있으면 바꾸고, 닫기만 했으면 지금 캐릭터를 그대로 둡니다. */
+  const closePicker = useCallback(
+    (picked: Species | null) => {
+      const next = picked ?? character;
+      try {
+        window.localStorage.setItem(CHARACTER_KEY, next);
+      } catch {
+        // 저장이 막힌 브라우저에서는 이번 방문 동안만 기억합니다.
+      }
+      picking.current = false;
+      document.documentElement.style.overflow = '';
+      // 처음 골랐거나 다른 캐릭터로 바꿨으면 그 캐릭터가 한 번 뛰고 손을 흔듭니다.
+      if (picker === 'first' || next !== character) control.current.greet = true;
+      setCharacter(next);
+      setPicker('closed');
+      if (picker === 'change') window.requestAnimationFrame(() => characterButton.current?.focus());
+    },
+    [character, picker],
+  );
 
   const resetStars = useCallback(() => {
     const empty = STAR_SPOTS.map(() => false);
@@ -374,6 +432,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
       control.current.moveY = Math.max(-1, Math.min(1, y));
     };
     const down = (e: KeyboardEvent) => {
+      if (picking.current) return;
       const playing = control.current.mode === 'play';
       if (playing && e.code === 'Escape') {
         changeMode('tour');
@@ -426,7 +485,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   // 터치 조이스틱: 손가락이 처음 닿은 자리가 가운데가 되고, 거기서 민 방향과 거리만큼 걷습니다.
   // 둘러보기의 작은 조이스틱에서 시작해도 같은 손가락으로 이어서 걷도록 창 전체에서 움직임을 받습니다.
   const startStick = (e: ReactPointerEvent<HTMLElement>) => {
-    if (stickOrigin.current || !canWalk.current) return;
+    if (stickOrigin.current || !canWalk.current || picking.current) return;
     changeMode('play');
     stickOrigin.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     setPad({ x: e.clientX, y: e.clientY });
@@ -500,398 +559,427 @@ export default function PlanetExperience({ projects }: { projects: Record<string
           dpr={[1, 1.75]}
           camera={{ fov: 30, near: 0.1, far: 140, position: [0, 1.2, 10.6] }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+          // 선택 화면이 떠 있는 동안에는 행성을 계속 그리지 않습니다. 첫 장면만 그려 두어 재질 준비를 미리 끝냅니다.
+          frameloop={picker === 'closed' ? 'always' : 'demand'}
           style={{ position: 'fixed', inset: 0, touchAction: playing ? 'none' : 'pan-y' }}
         >
           <PlanetScene
             control={control}
             activeStop={playing ? -1 : active}
             calm={calm}
+            species={character}
             onSelectStop={goTo}
           />
         </Canvas>
       )}
 
-      {/* 스크롤 길이를 만드는 빈 칸. 한 칸이 구역 하나입니다. */}
-      <div aria-hidden>
-        {stops.map((stop, i) => (
-          <div key={stop.site} ref={i === 0 ? spacer : undefined} className="h-[100svh]" />
-        ))}
-      </div>
+      {picker !== 'closed' && (
+        <CharacterPicker
+          current={character}
+          first={picker === 'first'}
+          onPick={closePicker}
+          onClose={() => closePicker(null)}
+        />
+      )}
 
-      {/* 구역마다의 글. 화면에는 지금 구역의 글만 보이고, 나머지도 검색엔진과 화면 낭독기가 읽도록 가리지 않습니다. */}
-      <main
-        className={`pointer-events-none fixed inset-x-0 bottom-0 flex justify-center px-4 pb-5 transition-opacity duration-300 md:inset-y-0 md:left-[5vw] md:right-auto md:items-center md:px-0 md:pb-0 ${
-          playing ? 'opacity-0' : 'opacity-100'
-        }`}
-      >
-        <div className="relative h-[42svh] w-full max-w-[27rem] md:h-[30rem] md:w-[27rem]">
-          {stops.map((stop, i) => {
-            const shown = i === active && !playing;
-            return (
-              <article
+      {/* 선택 화면이 떠 있는 동안에는 그 뒤의 글과 단추를 감추고 초점과 클릭도 받지 않게 합니다. */}
+      <div inert={picker !== 'closed'} className={picker === 'closed' ? undefined : 'opacity-0'}>
+        {/* 스크롤 길이를 만드는 빈 칸. 한 칸이 구역 하나입니다. */}
+        <div aria-hidden>
+          {stops.map((stop, i) => (
+            <div key={stop.site} ref={i === 0 ? spacer : undefined} className="h-[100svh]" />
+          ))}
+        </div>
+
+        {/* 구역마다의 글. 화면에는 지금 구역의 글만 보이고, 나머지도 검색엔진과 화면 낭독기가 읽도록 가리지 않습니다. */}
+        <main
+          className={`pointer-events-none fixed inset-x-0 bottom-0 flex justify-center px-4 pb-5 transition-opacity duration-300 md:inset-y-0 md:left-[5vw] md:right-auto md:items-center md:px-0 md:pb-0 ${
+            playing ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <div className="relative h-[42svh] w-full max-w-[27rem] md:h-[30rem] md:w-[27rem]">
+            {stops.map((stop, i) => {
+              const shown = i === active && !playing;
+              return (
+                <article
+                  key={stop.site}
+                  data-current={shown ? 'true' : undefined}
+                  className={`absolute inset-x-0 bottom-0 max-h-full overflow-y-auto rounded-[28px] bg-[#FFF8EE]/95 p-6 shadow-[0_24px_70px_rgba(24,18,80,0.38)] backdrop-blur transition-all duration-500 md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:p-8 ${
+                    shown
+                      ? 'pointer-events-auto opacity-100'
+                      : 'pointer-events-none translate-y-4 opacity-0 md:-translate-y-[46%]'
+                  }`}
+                >
+                  <p className="text-[13px] font-semibold tracking-[0.08em] text-[#D65B45]">
+                    {stop.eyebrow}
+                  </p>
+                  {i === 0 ? (
+                    <h1 className="mt-2 text-[28px] font-bold leading-tight md:text-[34px]">
+                      {stop.title}
+                    </h1>
+                  ) : (
+                    <h2 className="mt-2 text-[24px] font-bold leading-tight md:text-[28px]">
+                      {stop.title}
+                    </h2>
+                  )}
+                  {stop.body && (
+                    <p className="mt-3 text-[15px] leading-relaxed text-[#4A4C78]">{stop.body}</p>
+                  )}
+                  {stop.project && (
+                    <dl className="mt-4 space-y-3 text-[14px]">
+                      <div>
+                        <dt className="font-semibold text-[#2B2D5B]">쓴 기술</dt>
+                        <dd className="mt-1.5 flex flex-wrap gap-1.5">
+                          {stop.project.skills.map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded-full bg-[#2FA7A0]/15 px-2.5 py-1 text-[12.5px] font-medium text-[#1E7C77]"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#2B2D5B]">만든 가치</dt>
+                        <dd className="mt-1.5">
+                          <ul className="space-y-1 text-[#4A4C78]">
+                            {stop.project.metrics.map((metric) => (
+                              <li key={metric} className="flex gap-2">
+                                <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2785C]" />
+                                <span>{metric}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
+                  {stop.link && (
+                    <Link
+                      href={stop.link.href}
+                      tabIndex={shown ? 0 : -1}
+                      className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B] px-4 py-2.5 text-[14px] font-semibold text-[#FFF8EE] transition-transform hover:translate-x-0.5"
+                    >
+                      {stop.link.label}
+                      <span aria-hidden>→</span>
+                    </Link>
+                  )}
+                  {i === 0 && (
+                    <p className="mt-5 flex items-center gap-2 text-[13px] font-medium text-[#4A4C78]">
+                      <span aria-hidden style={{ animation: 'planet-nudge 1.6s ease-in-out infinite' }}>
+                        ↓
+                      </span>
+                      아래로 스크롤
+                    </p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </main>
+
+        {/* 구역 이동 단추 */}
+        {!playing && (
+          <nav
+            aria-label="행성 구역"
+            className="fixed left-1/2 top-4 flex -translate-x-1/2 gap-2 md:left-auto md:right-6 md:top-1/2 md:-translate-y-1/2 md:translate-x-0 md:flex-col md:gap-1"
+          >
+            {stops.map((stop, i) => (
+              <button
                 key={stop.site}
-                data-current={shown ? 'true' : undefined}
-                className={`absolute inset-x-0 bottom-0 max-h-full overflow-y-auto rounded-[28px] bg-[#FFF8EE]/95 p-6 shadow-[0_24px_70px_rgba(24,18,80,0.38)] backdrop-blur transition-all duration-500 md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:p-8 ${
-                  shown
-                    ? 'pointer-events-auto opacity-100'
-                    : 'pointer-events-none translate-y-4 opacity-0 md:-translate-y-[46%]'
+                type="button"
+                onClick={() => goTo(i)}
+                aria-current={i === active ? 'step' : undefined}
+                className="group flex items-center justify-end gap-2 py-1.5"
+              >
+                <span
+                  className={`hidden rounded-full px-2.5 py-1 text-[12.5px] font-semibold transition-all md:block ${
+                    i === active
+                      ? 'bg-[#FFF8EE] text-[#2B2D5B] opacity-100'
+                      : 'bg-[#1B1A4A]/60 text-[#FFF8EE] opacity-0 group-hover:opacity-100'
+                  }`}
+                >
+                  {stop.nav}
+                </span>
+                <span
+                  className={`block rounded-full transition-all ${
+                    i === active ? 'h-3 w-3 bg-[#FFD166]' : 'h-2 w-2 bg-[#FFF8EE]/70 group-hover:bg-[#FFF8EE]'
+                  }`}
+                />
+                <span className="sr-only md:hidden">{stop.nav}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+
+        <p
+          className={`pointer-events-none fixed left-4 top-4 hidden text-[13px] font-bold tracking-[0.14em] text-[#FFF8EE] md:left-[5vw] md:top-6 ${
+            playing ? '' : 'md:block'
+          }`}
+        >
+          CODALOFT <span className="ml-2 rounded-full bg-[#FFF8EE]/20 px-2 py-0.5 text-[11px] tracking-normal">시안</span>
+        </p>
+
+        {webgl === 'none' && (
+          <p className="fixed inset-x-4 top-16 rounded-2xl bg-[#FFF8EE]/95 p-4 text-center text-[14px] md:inset-x-auto md:right-6 md:w-80">
+            이 브라우저에서는 3D를 그릴 수 없어 글만 보여 드립니다.
+          </p>
+        )}
+
+        {/* 날씨: 지금 반영된 날씨를 보여 주고, 시안에서는 눌러서 다른 날씨를 미리 봅니다. */}
+        <div
+          data-planet-weather
+          className={`fixed left-4 top-12 z-10 text-[#FFF8EE] md:left-[5vw] md:top-14 ${
+            playing ? 'hidden md:left-auto md:right-7 md:top-7 md:block' : ''
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setWeatherOpen((open) => !open)}
+            aria-expanded={weatherOpen}
+            className="flex items-center gap-2 rounded-2xl bg-[#1B1A4A]/60 py-1.5 pl-2.5 pr-3.5 text-left backdrop-blur-sm"
+          >
+            <WeatherIcon kind={weather.kind} />
+            <span>
+              <span className="block text-[13px] font-bold leading-tight">
+                {weather.place} {WEATHER_LABEL[weather.kind]}
+                {weather.temperature !== null && ` ${weather.temperature.toFixed(1)}°C`}
+              </span>
+              <span className="block text-[11px] leading-tight opacity-75">
+                {preview !== 'live' ? '시안용 미리보기' : weather.live ? '지금 날씨' : '날씨 받는 중'}
+                {' · '}
+                {WEATHER_SOURCE.name}
+              </span>
+            </span>
+          </button>
+          {weatherOpen && (
+            <div className={`mt-2 w-52 rounded-2xl bg-[#1B1A4A]/85 p-3 backdrop-blur-sm ${playing ? 'md:ml-auto' : ''}`}>
+              <p className="text-[11.5px] font-semibold opacity-75">시안용: 다른 날씨로 보기</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(['live', ...WEATHER_KINDS] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setPreview(option)}
+                    aria-pressed={preview === option}
+                    className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${
+                      preview === option ? 'bg-[#FFD166] text-[#2B2D5B]' : 'bg-[#FFF8EE]/15 text-[#FFF8EE]'
+                    }`}
+                  >
+                    {option === 'live' ? '실제 날씨' : WEATHER_LABEL[option]}
+                  </button>
+                ))}
+              </div>
+              <a
+                href={WEATHER_SOURCE.url}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2.5 block text-[11px] underline opacity-75"
+              >
+                날씨 자료: {WEATHER_SOURCE.name} (CC BY 4.0)
+              </a>
+            </div>
+          )}
+          {webgl === 'ok' && !playing && (
+            <button
+              ref={characterButton}
+              type="button"
+              data-planet-character
+              onClick={openPicker}
+              aria-label={`캐릭터 바꾸기. 지금은 ${speciesName(character)}`}
+              className="mt-2 flex items-center gap-1.5 rounded-full bg-[#1B1A4A]/60 py-1.5 pl-3 pr-3.5 text-[12.5px] font-semibold backdrop-blur-sm"
+            >
+              <span className="opacity-75">캐릭터</span>
+              {speciesName(character)}
+              <span className="opacity-75">· 바꾸기</span>
+            </button>
+          )}
+        </div>
+
+        {/* 걷기 안내. 단추가 아니라 안내이고, 걷는 키를 누르면 바로 걷기가 됩니다. */}
+        {webgl === 'ok' && !playing && !touch && (
+          <p
+            data-planet-hint
+            className="pointer-events-none fixed right-4 top-12 flex items-center gap-2 rounded-full bg-[#1B1A4A]/60 px-3.5 py-2 text-[13px] font-medium text-[#FFF8EE] backdrop-blur-sm md:bottom-7 md:right-7 md:top-auto md:text-[13.5px]"
+          >
+            <span aria-hidden className="flex gap-1">
+              {['W', 'A', 'S', 'D'].map((key) => (
+                <kbd
+                  key={key}
+                  className="rounded-md bg-[#FFF8EE]/90 px-1.5 py-0.5 font-sans text-[11.5px] font-bold text-[#2B2D5B]"
+                >
+                  {key}
+                </kbd>
+              ))}
+            </span>
+            <span>
+              <span className="sr-only">WASD </span>나 방향키를 누르면 행성을 걷습니다
+            </span>
+            <span className="rounded-full bg-[#FFD166] px-2 py-0.5 text-[12px] font-bold text-[#2B2D5B]">
+              별 {found}/{STAR_SPOTS.length}
+            </span>
+          </p>
+        )}
+
+        {/* 터치 화면: 둘러보기에도 작은 조이스틱이 떠 있고, 밀면 그 손가락 그대로 걷기가 됩니다. */}
+        {webgl === 'ok' && touch && (
+          <button
+            type="button"
+            data-planet-knob
+            aria-label="조이스틱을 밀어 행성 걷기"
+            tabIndex={playing ? -1 : 0}
+            onPointerDown={startStick}
+            onClick={() => changeMode('play')}
+            className={`fixed right-4 flex touch-none select-none flex-col items-center gap-1.5 transition-opacity duration-200 ${
+              playing ? `opacity-0 ${pad ? '' : 'pointer-events-none'}` : 'opacity-100'
+            }`}
+            style={{ bottom: 'calc(42svh + 2rem)' }}
+          >
+            <span className="relative block h-16 w-16 rounded-full border-2 border-[#FFF8EE]/60 bg-[#1B1A4A]/45">
+              <span className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#FFF8EE]/90" />
+            </span>
+            <span className="rounded-full bg-[#1B1A4A]/60 px-2 py-0.5 text-[11.5px] font-semibold text-[#FFF8EE]">
+              밀어서 걷기 · 별 {found}/{STAR_SPOTS.length}
+            </span>
+          </button>
+        )}
+
+        {/* 걷기 모드 조작 */}
+        {playing && (
+          <>
+            {touch && (
+              <div
+                data-planet-pad
+                aria-hidden
+                className="fixed inset-0 touch-none"
+                onPointerDown={startStick}
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => changeMode('tour')}
+              className="fixed left-4 top-4 rounded-full bg-[#FFF8EE]/95 px-4 py-2.5 text-[14px] font-bold shadow-lg md:left-7 md:top-7"
+            >
+              ← 둘러보기로
+            </button>
+            <p
+              key={found}
+              className="fixed left-1/2 top-4 -translate-x-1/2 rounded-full bg-[#1B1A4A]/70 px-4 py-2.5 text-[14px] font-bold text-[#FFD166] md:top-7"
+              style={{ animation: 'planet-pop 0.45s ease-out' }}
+            >
+              별 조각 {found} / {STAR_SPOTS.length}
+            </p>
+            {celebrate === 'banner' && (
+              <div
+                role="status"
+                className="fixed left-1/2 top-20 w-[min(23rem,calc(100vw-2rem))] -translate-x-1/2 md:top-24"
+              >
+                <div
+                  className="rounded-3xl bg-[#FFF8EE]/95 p-5 text-center shadow-[0_18px_50px_rgba(24,18,80,0.4)]"
+                  style={{ animation: 'planet-rise 0.5s ease-out' }}
+                >
+                  <p className="text-[12.5px] font-semibold tracking-[0.08em] text-[#D65B45]">
+                    별 조각 {STAR_SPOTS.length} / {STAR_SPOTS.length}
+                  </p>
+                  <p className="mt-1 text-[20px] font-bold leading-snug">별 조각을 모두 모았습니다</p>
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#4A4C78]">
+                    행성 둘레에 별 고리가 생겼습니다. 둘러보기로 돌아가면 멀리서 볼 수 있습니다.
+                  </p>
+                  <div className="mt-3.5 flex justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCelebrate('none')}
+                      className="rounded-full bg-[#2B2D5B] px-4 py-2 text-[13.5px] font-semibold text-[#FFF8EE]"
+                    >
+                      계속 걷기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetStars}
+                      className="rounded-full bg-[#2B2D5B]/10 px-4 py-2 text-[13.5px] font-semibold text-[#2B2D5B]"
+                    >
+                      처음부터 다시 모으기
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {celebrate === 'none' && found === STAR_SPOTS.length && (
+              <button
+                type="button"
+                onClick={resetStars}
+                className="fixed left-1/2 top-16 -translate-x-1/2 rounded-full bg-[#1B1A4A]/55 px-3 py-1.5 text-[12.5px] font-medium text-[#FFF8EE] md:top-[4.75rem]"
+              >
+                처음부터 다시 모으기
+              </button>
+            )}
+            {celebrate !== 'banner' && near >= 0 && stops[near].link && (
+              <aside
+                className={`fixed left-1/2 w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl bg-[#FFF8EE]/95 p-5 shadow-[0_18px_50px_rgba(24,18,80,0.4)] ${
+                  touch ? 'top-20' : 'bottom-24'
                 }`}
               >
-                <p className="text-[13px] font-semibold tracking-[0.08em] text-[#D65B45]">
-                  {stop.eyebrow}
+                <p className="text-[12.5px] font-semibold tracking-[0.08em] text-[#D65B45]">
+                  {stops[near].eyebrow}
                 </p>
-                {i === 0 ? (
-                  <h1 className="mt-2 text-[28px] font-bold leading-tight md:text-[34px]">
-                    {stop.title}
-                  </h1>
-                ) : (
-                  <h2 className="mt-2 text-[24px] font-bold leading-tight md:text-[28px]">
-                    {stop.title}
-                  </h2>
+                <p className="mt-1 text-[19px] font-bold leading-snug">{stops[near].title}</p>
+                {stops[near].project && (
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#4A4C78]">
+                    {stops[near].project.metrics[0]}
+                  </p>
                 )}
-                {stop.body && (
-                  <p className="mt-3 text-[15px] leading-relaxed text-[#4A4C78]">{stop.body}</p>
-                )}
-                {stop.project && (
-                  <dl className="mt-4 space-y-3 text-[14px]">
-                    <div>
-                      <dt className="font-semibold text-[#2B2D5B]">쓴 기술</dt>
-                      <dd className="mt-1.5 flex flex-wrap gap-1.5">
-                        {stop.project.skills.map((skill) => (
-                          <span
-                            key={skill}
-                            className="rounded-full bg-[#2FA7A0]/15 px-2.5 py-1 text-[12.5px] font-medium text-[#1E7C77]"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-semibold text-[#2B2D5B]">만든 가치</dt>
-                      <dd className="mt-1.5">
-                        <ul className="space-y-1 text-[#4A4C78]">
-                          {stop.project.metrics.map((metric) => (
-                            <li key={metric} className="flex gap-2">
-                              <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#F2785C]" />
-                              <span>{metric}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-                {stop.link && (
+                {stops[near].link && (
                   <Link
-                    href={stop.link.href}
-                    tabIndex={shown ? 0 : -1}
-                    className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B] px-4 py-2.5 text-[14px] font-semibold text-[#FFF8EE] transition-transform hover:translate-x-0.5"
+                    href={stops[near].link.href}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B] px-3.5 py-2 text-[13.5px] font-semibold text-[#FFF8EE]"
                   >
-                    {stop.link.label}
+                    {stops[near].link.label}
                     <span aria-hidden>→</span>
                   </Link>
                 )}
-                {i === 0 && (
-                  <p className="mt-5 flex items-center gap-2 text-[13px] font-medium text-[#4A4C78]">
-                    <span aria-hidden style={{ animation: 'planet-nudge 1.6s ease-in-out infinite' }}>
-                      ↓
-                    </span>
-                    아래로 스크롤
+              </aside>
+            )}
+            {touch ? (
+              <>
+                <div
+                  data-planet-stick
+                  aria-hidden
+                  className={`pointer-events-none fixed h-32 w-32 rounded-full border-2 border-[#FFF8EE]/50 bg-[#1B1A4A]/35 ${
+                    pad ? '' : 'bottom-8 left-8'
+                  }`}
+                  style={pad ? { left: pad.x - 64, top: pad.y - 64 } : undefined}
+                >
+                  <div
+                    className="absolute left-1/2 top-1/2 h-14 w-14 rounded-full bg-[#FFF8EE]/90"
+                    style={{
+                      transform: `translate(calc(-50% + ${stick[0] * 36}px), calc(-50% + ${-stick[1] * 36}px))`,
+                    }}
+                  />
+                </div>
+                {!pad && (
+                  <p className="pointer-events-none fixed bottom-2 left-4 text-[11.5px] font-medium text-[#FFF8EE]/85">
+                    화면 어디든 밀어서 걷기
                   </p>
                 )}
-              </article>
-            );
-          })}
-        </div>
-      </main>
-
-      {/* 구역 이동 단추 */}
-      {!playing && (
-        <nav
-          aria-label="행성 구역"
-          className="fixed left-1/2 top-4 flex -translate-x-1/2 gap-2 md:left-auto md:right-6 md:top-1/2 md:-translate-y-1/2 md:translate-x-0 md:flex-col md:gap-1"
-        >
-          {stops.map((stop, i) => (
-            <button
-              key={stop.site}
-              type="button"
-              onClick={() => goTo(i)}
-              aria-current={i === active ? 'step' : undefined}
-              className="group flex items-center justify-end gap-2 py-1.5"
-            >
-              <span
-                className={`hidden rounded-full px-2.5 py-1 text-[12.5px] font-semibold transition-all md:block ${
-                  i === active
-                    ? 'bg-[#FFF8EE] text-[#2B2D5B] opacity-100'
-                    : 'bg-[#1B1A4A]/60 text-[#FFF8EE] opacity-0 group-hover:opacity-100'
-                }`}
-              >
-                {stop.nav}
-              </span>
-              <span
-                className={`block rounded-full transition-all ${
-                  i === active ? 'h-3 w-3 bg-[#FFD166]' : 'h-2 w-2 bg-[#FFF8EE]/70 group-hover:bg-[#FFF8EE]'
-                }`}
-              />
-              <span className="sr-only md:hidden">{stop.nav}</span>
-            </button>
-          ))}
-        </nav>
-      )}
-
-      <p
-        className={`pointer-events-none fixed left-4 top-4 hidden text-[13px] font-bold tracking-[0.14em] text-[#FFF8EE] md:left-[5vw] md:top-6 ${
-          playing ? '' : 'md:block'
-        }`}
-      >
-        CODALOFT <span className="ml-2 rounded-full bg-[#FFF8EE]/20 px-2 py-0.5 text-[11px] tracking-normal">시안</span>
-      </p>
-
-      {webgl === 'none' && (
-        <p className="fixed inset-x-4 top-16 rounded-2xl bg-[#FFF8EE]/95 p-4 text-center text-[14px] md:inset-x-auto md:right-6 md:w-80">
-          이 브라우저에서는 3D를 그릴 수 없어 글만 보여 드립니다.
-        </p>
-      )}
-
-      {/* 날씨: 지금 반영된 날씨를 보여 주고, 시안에서는 눌러서 다른 날씨를 미리 봅니다. */}
-      <div
-        data-planet-weather
-        className={`fixed left-4 top-12 z-10 text-[#FFF8EE] md:left-[5vw] md:top-14 ${
-          playing ? 'hidden md:left-auto md:right-7 md:top-7 md:block' : ''
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => setWeatherOpen((open) => !open)}
-          aria-expanded={weatherOpen}
-          className="flex items-center gap-2 rounded-2xl bg-[#1B1A4A]/60 py-1.5 pl-2.5 pr-3.5 text-left backdrop-blur-sm"
-        >
-          <WeatherIcon kind={weather.kind} />
-          <span>
-            <span className="block text-[13px] font-bold leading-tight">
-              {weather.place} {WEATHER_LABEL[weather.kind]}
-              {weather.temperature !== null && ` ${weather.temperature.toFixed(1)}°C`}
-            </span>
-            <span className="block text-[11px] leading-tight opacity-75">
-              {preview !== 'live' ? '시안용 미리보기' : weather.live ? '지금 날씨' : '날씨 받는 중'}
-              {' · '}
-              {WEATHER_SOURCE.name}
-            </span>
-          </span>
-        </button>
-        {weatherOpen && (
-          <div className={`mt-2 w-52 rounded-2xl bg-[#1B1A4A]/85 p-3 backdrop-blur-sm ${playing ? 'md:ml-auto' : ''}`}>
-            <p className="text-[11.5px] font-semibold opacity-75">시안용: 다른 날씨로 보기</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {(['live', ...WEATHER_KINDS] as const).map((option) => (
                 <button
-                  key={option}
                   type="button"
-                  onClick={() => setPreview(option)}
-                  aria-pressed={preview === option}
-                  className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${
-                    preview === option ? 'bg-[#FFD166] text-[#2B2D5B]' : 'bg-[#FFF8EE]/15 text-[#FFF8EE]'
-                  }`}
+                  onPointerDown={() => {
+                    control.current.hop = true;
+                  }}
+                  className="fixed bottom-12 right-8 h-20 w-20 touch-none rounded-full bg-[#FFD166] text-[15px] font-bold shadow-lg"
                 >
-                  {option === 'live' ? '실제 날씨' : WEATHER_LABEL[option]}
+                  점프
                 </button>
-              ))}
-            </div>
-            <a
-              href={WEATHER_SOURCE.url}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-2.5 block text-[11px] underline opacity-75"
-            >
-              날씨 자료: {WEATHER_SOURCE.name} (CC BY 4.0)
-            </a>
-          </div>
+              </>
+            ) : (
+              <p className="fixed bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#1B1A4A]/70 px-5 py-2.5 text-[14px] font-medium text-[#FFF8EE]">
+                방향키나 WASD로 걷기 · 스페이스로 점프 · Esc나 스크롤로 둘러보기
+              </p>
+            )}
+          </>
         )}
       </div>
-
-      {/* 걷기 안내. 단추가 아니라 안내이고, 걷는 키를 누르면 바로 걷기가 됩니다. */}
-      {webgl === 'ok' && !playing && !touch && (
-        <p
-          data-planet-hint
-          className="pointer-events-none fixed right-4 top-12 flex items-center gap-2 rounded-full bg-[#1B1A4A]/60 px-3.5 py-2 text-[13px] font-medium text-[#FFF8EE] backdrop-blur-sm md:bottom-7 md:right-7 md:top-auto md:text-[13.5px]"
-        >
-          <span aria-hidden className="flex gap-1">
-            {['W', 'A', 'S', 'D'].map((key) => (
-              <kbd
-                key={key}
-                className="rounded-md bg-[#FFF8EE]/90 px-1.5 py-0.5 font-sans text-[11.5px] font-bold text-[#2B2D5B]"
-              >
-                {key}
-              </kbd>
-            ))}
-          </span>
-          <span>
-            <span className="sr-only">WASD </span>나 방향키를 누르면 행성을 걷습니다
-          </span>
-          <span className="rounded-full bg-[#FFD166] px-2 py-0.5 text-[12px] font-bold text-[#2B2D5B]">
-            별 {found}/{STAR_SPOTS.length}
-          </span>
-        </p>
-      )}
-
-      {/* 터치 화면: 둘러보기에도 작은 조이스틱이 떠 있고, 밀면 그 손가락 그대로 걷기가 됩니다. */}
-      {webgl === 'ok' && touch && (
-        <button
-          type="button"
-          data-planet-knob
-          aria-label="조이스틱을 밀어 행성 걷기"
-          tabIndex={playing ? -1 : 0}
-          onPointerDown={startStick}
-          onClick={() => changeMode('play')}
-          className={`fixed right-4 flex touch-none select-none flex-col items-center gap-1.5 transition-opacity duration-200 ${
-            playing ? `opacity-0 ${pad ? '' : 'pointer-events-none'}` : 'opacity-100'
-          }`}
-          style={{ bottom: 'calc(42svh + 2rem)' }}
-        >
-          <span className="relative block h-16 w-16 rounded-full border-2 border-[#FFF8EE]/60 bg-[#1B1A4A]/45">
-            <span className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#FFF8EE]/90" />
-          </span>
-          <span className="rounded-full bg-[#1B1A4A]/60 px-2 py-0.5 text-[11.5px] font-semibold text-[#FFF8EE]">
-            밀어서 걷기 · 별 {found}/{STAR_SPOTS.length}
-          </span>
-        </button>
-      )}
-
-      {/* 걷기 모드 조작 */}
-      {playing && (
-        <>
-          {touch && (
-            <div
-              data-planet-pad
-              aria-hidden
-              className="fixed inset-0 touch-none"
-              onPointerDown={startStick}
-            />
-          )}
-          <button
-            type="button"
-            onClick={() => changeMode('tour')}
-            className="fixed left-4 top-4 rounded-full bg-[#FFF8EE]/95 px-4 py-2.5 text-[14px] font-bold shadow-lg md:left-7 md:top-7"
-          >
-            ← 둘러보기로
-          </button>
-          <p
-            key={found}
-            className="fixed left-1/2 top-4 -translate-x-1/2 rounded-full bg-[#1B1A4A]/70 px-4 py-2.5 text-[14px] font-bold text-[#FFD166] md:top-7"
-            style={{ animation: 'planet-pop 0.45s ease-out' }}
-          >
-            별 조각 {found} / {STAR_SPOTS.length}
-          </p>
-          {celebrate === 'banner' && (
-            <div
-              role="status"
-              className="fixed left-1/2 top-20 w-[min(23rem,calc(100vw-2rem))] -translate-x-1/2 md:top-24"
-            >
-              <div
-                className="rounded-3xl bg-[#FFF8EE]/95 p-5 text-center shadow-[0_18px_50px_rgba(24,18,80,0.4)]"
-                style={{ animation: 'planet-rise 0.5s ease-out' }}
-              >
-                <p className="text-[12.5px] font-semibold tracking-[0.08em] text-[#D65B45]">
-                  별 조각 {STAR_SPOTS.length} / {STAR_SPOTS.length}
-                </p>
-                <p className="mt-1 text-[20px] font-bold leading-snug">별 조각을 모두 모았습니다</p>
-                <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#4A4C78]">
-                  행성 둘레에 별 고리가 생겼습니다. 둘러보기로 돌아가면 멀리서 볼 수 있습니다.
-                </p>
-                <div className="mt-3.5 flex justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCelebrate('none')}
-                    className="rounded-full bg-[#2B2D5B] px-4 py-2 text-[13.5px] font-semibold text-[#FFF8EE]"
-                  >
-                    계속 걷기
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetStars}
-                    className="rounded-full bg-[#2B2D5B]/10 px-4 py-2 text-[13.5px] font-semibold text-[#2B2D5B]"
-                  >
-                    처음부터 다시 모으기
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-          {celebrate === 'none' && found === STAR_SPOTS.length && (
-            <button
-              type="button"
-              onClick={resetStars}
-              className="fixed left-1/2 top-16 -translate-x-1/2 rounded-full bg-[#1B1A4A]/55 px-3 py-1.5 text-[12.5px] font-medium text-[#FFF8EE] md:top-[4.75rem]"
-            >
-              처음부터 다시 모으기
-            </button>
-          )}
-          {celebrate !== 'banner' && near >= 0 && stops[near].link && (
-            <aside
-              className={`fixed left-1/2 w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl bg-[#FFF8EE]/95 p-5 shadow-[0_18px_50px_rgba(24,18,80,0.4)] ${
-                touch ? 'top-20' : 'bottom-24'
-              }`}
-            >
-              <p className="text-[12.5px] font-semibold tracking-[0.08em] text-[#D65B45]">
-                {stops[near].eyebrow}
-              </p>
-              <p className="mt-1 text-[19px] font-bold leading-snug">{stops[near].title}</p>
-              {stops[near].project && (
-                <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#4A4C78]">
-                  {stops[near].project.metrics[0]}
-                </p>
-              )}
-              {stops[near].link && (
-                <Link
-                  href={stops[near].link.href}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B] px-3.5 py-2 text-[13.5px] font-semibold text-[#FFF8EE]"
-                >
-                  {stops[near].link.label}
-                  <span aria-hidden>→</span>
-                </Link>
-              )}
-            </aside>
-          )}
-          {touch ? (
-            <>
-              <div
-                data-planet-stick
-                aria-hidden
-                className={`pointer-events-none fixed h-32 w-32 rounded-full border-2 border-[#FFF8EE]/50 bg-[#1B1A4A]/35 ${
-                  pad ? '' : 'bottom-8 left-8'
-                }`}
-                style={pad ? { left: pad.x - 64, top: pad.y - 64 } : undefined}
-              >
-                <div
-                  className="absolute left-1/2 top-1/2 h-14 w-14 rounded-full bg-[#FFF8EE]/90"
-                  style={{
-                    transform: `translate(calc(-50% + ${stick[0] * 36}px), calc(-50% + ${-stick[1] * 36}px))`,
-                  }}
-                />
-              </div>
-              {!pad && (
-                <p className="pointer-events-none fixed bottom-2 left-4 text-[11.5px] font-medium text-[#FFF8EE]/85">
-                  화면 어디든 밀어서 걷기
-                </p>
-              )}
-              <button
-                type="button"
-                onPointerDown={() => {
-                  control.current.hop = true;
-                }}
-                className="fixed bottom-12 right-8 h-20 w-20 touch-none rounded-full bg-[#FFD166] text-[15px] font-bold shadow-lg"
-              >
-                점프
-              </button>
-            </>
-          ) : (
-            <p className="fixed bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#1B1A4A]/70 px-5 py-2.5 text-[14px] font-medium text-[#FFF8EE]">
-              방향키나 WASD로 걷기 · 스페이스로 점프 · Esc나 스크롤로 둘러보기
-            </p>
-          )}
-        </>
-      )}
     </div>
   );
 }

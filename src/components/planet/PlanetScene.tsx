@@ -63,6 +63,7 @@ import {
   type Built,
 } from './kit';
 import { Fireworks, StarRing } from './Celebration';
+import type { Species } from './plush/species';
 import Resident, { type ResidentMotion } from './Resident';
 import { createShared, type SceneShared } from './shared';
 import SiteExtras from './SiteExtras';
@@ -123,12 +124,16 @@ export interface PlanetControl {
   weather: Weather;
   /** 걷기에서 캐릭터와 가장 가까운 구역. 둘러보기로 돌아올 때 이 구역부터 보여 줍니다. */
   nearest: number;
+  /** 참이면 캐릭터가 한 번 뛰고 손을 흔듭니다. 캐릭터를 고른 직후에 쓰고, 한 번 쓰면 꺼집니다. */
+  greet: boolean;
 }
 
 interface PlanetSceneProps {
   control: RefObject<PlanetControl>;
   activeStop: number;
   calm: boolean;
+  /** 방문자가 고른 캐릭터 */
+  species: Species;
   onSelectStop: (index: number) => void;
 }
 
@@ -934,6 +939,8 @@ const DPR_CAPS = { fine: [1.75, 1.25, 1, 0.8], coarse: [1.5, 1.15, 1, 0.8] };
 /** 이 단계부터 그림자를 끕니다. */
 const SHADOW_OFF_LEVEL = 2;
 const SLOW_FPS = 42;
+/** 품질 단계마다 캐릭터의 털을 그리는 겹 수. 행성 위의 캐릭터는 작게 보여 가까이 볼 때보다 적게 씁니다. */
+const FUR_SHELLS = { fine: [14, 12, 10, 8], coarse: [12, 10, 8, 6] };
 
 /**
  * 프레임이 느리면 해상도와 그림자를 한 단계씩 낮춥니다. 한번 낮춘 품질은 다시 올리지 않아 화면이 오락가락하지 않습니다.
@@ -978,7 +985,8 @@ function useAdaptiveQuality(
 
 const VIEW_UP = new Vector3(0, 1, -0.35);
 
-export default function PlanetScene({ control, activeStop, calm, onSelectStop }: PlanetSceneProps) {
+export default function PlanetScene({ control, activeStop, calm, species, onSelectStop }: PlanetSceneProps) {
+  const [shells, setShells] = useState(FUR_SHELLS.fine[0]);
   const snow = useMemo(createSnowUniforms, []);
   const weather = useMemo(createWeatherLevels, []);
   const materials = useShared(snow);
@@ -1005,6 +1013,7 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
       near: -1,
       born: -1,
       time: 0,
+      quality: -1,
     }),
     [],
   );
@@ -1044,6 +1053,12 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
     const i0 = Math.min(last - 1, Math.floor(progress));
     const frac = smoothstep(0.12, 0.88, progress - i0);
     const play = ctrl.mode === 'play';
+
+    if (state.quality !== ctrl.quality) {
+      state.quality = ctrl.quality;
+      const steps = window.matchMedia('(pointer: coarse)').matches ? FUR_SHELLS.coarse : FUR_SHELLS.fine;
+      setShells(steps[Math.min(steps.length - 1, Math.max(0, ctrl.quality))]);
+    }
 
     if (!state.ready) {
       p.quaternion.copy(STOP_QUATS[Math.round(progress)]);
@@ -1173,6 +1188,11 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
     if (ctrl.hop) {
       ctrl.hop = false;
       if (motion.current.hopStart < 0) motion.current.hopStart = t;
+    }
+    if (ctrl.greet) {
+      ctrl.greet = false;
+      motion.current.hopStart = t;
+      motion.current.waveStart = t + 0.35;
     }
     if (!moving && state.wasMoving && !play) motion.current.waveStart = t;
     state.wasMoving = moving;
@@ -1313,6 +1333,8 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
       <Resident
         rootRef={resident}
         motion={motion}
+        species={species}
+        shells={shells}
         onClick={() => {
           if (control.current) control.current.hop = true;
         }}
