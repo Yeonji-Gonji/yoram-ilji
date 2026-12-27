@@ -38,7 +38,6 @@ const item: PortfolioItem = {
   "color": "#6b6864",
   "featured": true,
   "planet": "blocks",
-  "live": "https://demo-fashion.voidx.ai",
   "blocks": [
     {
       "type": "callout",
@@ -591,8 +590,7 @@ const item: PortfolioItem = {
               "text": ": "
             },
             {
-              "text": "패션 쇼핑몰 데모 사이트",
-              "href": "https://demo-fashion.voidx.ai"
+              "text": "패션 쇼핑몰 데모 사이트 운영"
             }
           ]
         }

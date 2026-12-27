@@ -44,7 +44,6 @@ const item: PortfolioItem = {
   "color": "#6b6864",
   "featured": true,
   "planet": "shop",
-  "live": "https://voidx.ai",
   "blocks": [
     {
       "type": "callout",
@@ -68,11 +67,7 @@ const item: PortfolioItem = {
       "type": "paragraph",
       "text": [
         {
-          "text": "이 프로덕트 웹",
-          "href": "https://voidx.ai"
-        },
-        {
-          "text": "은 AI 에이전트 SaaS의 마케팅 사이트이자 회원 콘솔입니다. 회원가입·로그인부터 데모 체험, 멤버십 구독 결제, 에이전트 캐스팅·배치, 위젯 설치까지 서비스가 실제로 팔리는 동선 전체가 이 웹 위에 있습니다. 기존 구현을 Next.js 16과 React 19로 이관하는 작업에서 시작해 정식 운영까지 맡고 있습니다."
+          "text": "이 프로덕트 웹은 AI 에이전트 SaaS의 마케팅 사이트이자 회원 콘솔입니다. 회원가입·로그인부터 데모 체험, 멤버십 구독 결제, 에이전트 캐스팅·배치, 위젯 설치까지 서비스가 실제로 팔리는 동선 전체가 이 웹 위에 있습니다. 기존 구현을 Next.js 16과 React 19로 이관하는 작업에서 시작해 정식 운영까지 맡고 있습니다."
         }
       ]
     },
