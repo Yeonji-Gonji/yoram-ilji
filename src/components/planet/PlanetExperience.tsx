@@ -4,10 +4,27 @@
  * 작은 행성 시안의 화면 쪽. 스크롤과 클릭을 받아 장면(PlanetScene)에 넘기고, 글과 조작 단추를 그립니다.
  *
  * 글은 3D 와 별개로 항상 HTML 로 나가므로 3D 를 그릴 수 없는 브라우저에서도 읽힙니다.
+ *
+ * 둘러보기와 걷기를 오가는 단추는 따로 없습니다. 걷는 키(방향키, WASD)를 누르거나
+ * 터치 화면에서 조이스틱을 밀면 바로 걷기가 되고, Esc 나 스크롤로 둘러보기로 돌아옵니다.
  */
 import { Canvas } from '@react-three/fiber';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import {
+  FALLBACK_WEATHER,
+  sampleWeather,
+  WEATHER_LABEL,
+  WEATHER_SOURCE,
+  type Weather,
+  type WeatherKind,
+} from '@/lib/weather';
 import PlanetScene, { type PlanetControl } from './PlanetScene';
 import { SITES, STAR_SPOTS } from './world';
 
@@ -112,6 +129,55 @@ function loadCollected(): boolean[] {
   }
 }
 
+const WEATHER_KINDS: WeatherKind[] = ['clear', 'cloudy', 'fog', 'rain', 'snow', 'storm'];
+/** 조이스틱을 끝까지 민 것으로 치는 거리(픽셀) */
+const STICK_REACH = 52;
+
+function isWeatherKind(value: string | null): value is WeatherKind {
+  return WEATHER_KINDS.includes(value as WeatherKind);
+}
+
+/** 글자를 입력하는 자리에서는 걷는 키를 가로채지 않습니다. */
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+function WeatherIcon({ kind }: { kind: WeatherKind }) {
+  const cloud = 'M7 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 6.6 11.1 3.75 3.75 0 0 0 7 18.5Z';
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" strokeLinecap="round">
+      {kind === 'clear' && (
+        <>
+          <circle cx="12" cy="12" r="4.4" fill="#FFD166" />
+          <path
+            d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"
+            stroke="#FFD166"
+            strokeWidth="1.8"
+          />
+        </>
+      )}
+      {kind !== 'clear' && (
+        <path
+          d={cloud}
+          transform={kind === 'cloudy' || kind === 'fog' ? undefined : 'translate(0 -3)'}
+          fill={kind === 'storm' ? '#B9C2D6' : '#FFF8EE'}
+        />
+      )}
+      {kind === 'fog' && <path d="M4 21h12M9 23.2h11" stroke="#FFF8EE" strokeWidth="1.6" opacity="0.8" />}
+      {kind === 'rain' && <path d="M8.5 18l-1 3M12.5 18l-1 3M16.5 18l-1 3" stroke="#8FD3FF" strokeWidth="1.8" />}
+      {kind === 'snow' && (
+        <>
+          <circle cx="8" cy="19.5" r="1.3" fill="#FFFFFF" />
+          <circle cx="12.5" cy="21" r="1.3" fill="#FFFFFF" />
+          <circle cx="16.5" cy="19.2" r="1.3" fill="#FFFFFF" />
+        </>
+      )}
+      {kind === 'storm' && <path d="M13 15.5l-3 4h3l-1.5 3.5" stroke="#FFD166" strokeWidth="1.9" strokeLinejoin="round" />}
+    </svg>
+  );
+}
+
 const KEY_AXES: Record<string, [number, number]> = {
   ArrowUp: [0, 1],
   KeyW: [0, 1],
@@ -135,6 +201,13 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   const [calm, setCalm] = useState(false);
   /** 별 조각을 다 모은 뒤의 단계. 불꽃이 먼저 터지고(fireworks) 조금 뒤에 알림이 뜹니다(banner). */
   const [celebrate, setCelebrate] = useState<'none' | 'fireworks' | 'banner'>('none');
+  /** 서버가 받아온 실제 날씨. 받기 전과 받지 못했을 때는 기본값(맑음)입니다. */
+  const [liveWeather, setLiveWeather] = useState<Weather>(FALLBACK_WEATHER);
+  /** 시안에서 다른 날씨를 미리 보는 선택. live 면 실제 날씨를 그대로 씁니다. */
+  const [preview, setPreview] = useState<'live' | WeatherKind>('live');
+  const [weatherOpen, setWeatherOpen] = useState(false);
+  /** 터치 조이스틱의 고리를 그릴 자리. 손가락이 닿아 있는 동안에만 값이 있습니다. */
+  const [pad, setPad] = useState<{ x: number; y: number } | null>(null);
 
   const control = useRef<PlanetControl>({
     progress: 0,
@@ -149,14 +222,20 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     onCollect: () => {},
     onNear: () => {},
     warp: null,
+    weather: FALLBACK_WEATHER,
+    nearest: -1,
   });
   const spacer = useRef<HTMLDivElement>(null);
   const celebrateTimer = useRef<number | undefined>(undefined);
   const keys = useRef(new Set<string>());
+  const canWalk = useRef(false);
+  const stickOrigin = useRef<{ id: number; x: number; y: number } | null>(null);
 
   // 처음 한 번: 3D 가능 여부, 저장된 별 조각, 기존 사이트의 머리말 숨김
   useEffect(() => {
-    setWebgl(canUseWebGL() ? 'ok' : 'none');
+    const drawable = canUseWebGL();
+    canWalk.current = drawable;
+    setWebgl(drawable ? 'ok' : 'none');
     const saved = loadCollected();
     control.current.collected = saved;
     setCollected(saved);
@@ -165,9 +244,13 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     control.current.calm = reduced;
     setCalm(reduced);
     // 주소에 ?debug 를 붙이면 동작 확인 스크립트가 조작 값을 읽고 쓸 수 있습니다.
-    if (new URLSearchParams(window.location.search).has('debug')) {
+    const query = new URLSearchParams(window.location.search);
+    if (query.has('debug')) {
       (window as unknown as { __planet?: PlanetControl }).__planet = control.current;
     }
+    // 주소에 ?weather=rain 처럼 붙이면 그 날씨로 미리 봅니다.
+    const asked = query.get('weather');
+    if (isWeatherKind(asked)) setPreview(asked);
     document.documentElement.classList.add('planet-lab');
     return () => {
       document.documentElement.classList.remove('planet-lab');
@@ -200,6 +283,25 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     };
     return () => window.clearTimeout(celebrateTimer.current);
   }, []);
+
+  // 실제 날씨: 사이트 서버가 받아 둔 값을 가져옵니다. 받지 못하면 맑은 날로 둡니다.
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch('/api/weather', { signal: abort.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: Weather | null) => {
+        if (data && isWeatherKind(data.kind)) setLiveWeather(data);
+      })
+      .catch(() => {
+        // 날씨가 없어도 사이트는 그대로 보입니다.
+      });
+    return () => abort.abort();
+  }, []);
+
+  const weather = preview === 'live' ? liveWeather : sampleWeather(preview);
+  useEffect(() => {
+    control.current.weather = preview === 'live' ? liveWeather : sampleWeather(preview);
+  }, [liveWeather, preview]);
 
   const resetStars = useCallback(() => {
     const empty = STAR_SPOTS.map(() => false);
@@ -237,19 +339,27 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   }, []);
 
   const changeMode = useCallback((next: 'tour' | 'play') => {
+    if (control.current.mode === next) return;
     control.current.mode = next;
     control.current.moveX = 0;
     control.current.moveY = 0;
     keys.current.clear();
     setStick([0, 0]);
     document.documentElement.style.overflow = next === 'play' ? 'hidden' : '';
-    if (next === 'tour') setCelebrate('none');
+    if (next === 'tour') {
+      setCelebrate('none');
+      // 걷다가 멈춘 곳에서 가장 가까운 구역부터 이어서 둘러봅니다.
+      const nearest = control.current.nearest;
+      if (nearest >= 0) {
+        const step = spacer.current?.offsetHeight ?? window.innerHeight;
+        window.scrollTo({ top: nearest * step, behavior: 'instant' });
+      }
+    }
     setMode(next);
   }, []);
 
-  // 걷기 모드의 키보드 조작
+  // 키보드: 걷는 키를 누르면 그 자리에서 걷기가 됩니다.
   useEffect(() => {
-    if (mode !== 'play') return;
     const apply = () => {
       let x = 0;
       let y = 0;
@@ -264,20 +374,27 @@ export default function PlanetExperience({ projects }: { projects: Record<string
       control.current.moveY = Math.max(-1, Math.min(1, y));
     };
     const down = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') {
+      const playing = control.current.mode === 'play';
+      if (playing && e.code === 'Escape') {
         changeMode('tour');
         return;
       }
-      if (e.code === 'Space') {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (playing && e.code === 'Space') {
+        // 단추에 초점이 있으면 스페이스는 그 단추를 누르는 데 씁니다.
+        if (e.target instanceof HTMLElement && e.target.closest('button, a')) return;
         e.preventDefault();
         control.current.hop = true;
         return;
       }
-      if (KEY_AXES[e.code]) {
-        e.preventDefault();
-        keys.current.add(e.code);
-        apply();
+      if (!KEY_AXES[e.code]) return;
+      if (!playing) {
+        if (!canWalk.current) return;
+        changeMode('play');
       }
+      e.preventDefault();
+      keys.current.add(e.code);
+      apply();
     };
     const up = (e: KeyboardEvent) => {
       if (keys.current.delete(e.code)) apply();
@@ -294,27 +411,59 @@ export default function PlanetExperience({ projects }: { projects: Record<string
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
     };
+  }, [changeMode]);
+
+  // 걷는 중에 스크롤하면 둘러보기로 돌아옵니다.
+  useEffect(() => {
+    if (mode !== 'play') return;
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) >= 4) changeMode('tour');
+    };
+    window.addEventListener('wheel', wheel, { passive: true });
+    return () => window.removeEventListener('wheel', wheel);
   }, [mode, changeMode]);
 
-  const moveStick = (e: PointerEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const reach = rect.width / 2;
-    let x = (e.clientX - (rect.left + reach)) / reach;
-    let y = -(e.clientY - (rect.top + reach)) / reach;
-    const length = Math.hypot(x, y);
-    if (length > 1) {
-      x /= length;
-      y /= length;
-    }
-    control.current.moveX = x;
-    control.current.moveY = y;
-    setStick([x, y]);
+  // 터치 조이스틱: 손가락이 처음 닿은 자리가 가운데가 되고, 거기서 민 방향과 거리만큼 걷습니다.
+  // 둘러보기의 작은 조이스틱에서 시작해도 같은 손가락으로 이어서 걷도록 창 전체에서 움직임을 받습니다.
+  const startStick = (e: ReactPointerEvent<HTMLElement>) => {
+    if (stickOrigin.current || !canWalk.current) return;
+    changeMode('play');
+    stickOrigin.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    setPad({ x: e.clientX, y: e.clientY });
   };
-  const releaseStick = () => {
-    control.current.moveX = 0;
-    control.current.moveY = 0;
-    setStick([0, 0]);
-  };
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const origin = stickOrigin.current;
+      if (!origin || e.pointerId !== origin.id) return;
+      let x = (e.clientX - origin.x) / STICK_REACH;
+      let y = -(e.clientY - origin.y) / STICK_REACH;
+      const length = Math.hypot(x, y);
+      if (length > 1) {
+        x /= length;
+        y /= length;
+      }
+      control.current.moveX = x;
+      control.current.moveY = y;
+      setStick([x, y]);
+    };
+    const end = (e: PointerEvent) => {
+      const origin = stickOrigin.current;
+      if (!origin || e.pointerId !== origin.id) return;
+      stickOrigin.current = null;
+      control.current.moveX = 0;
+      control.current.moveY = 0;
+      setStick([0, 0]);
+      setPad(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, []);
 
   const found = collected.filter(Boolean).length;
   const playing = mode === 'play';
@@ -505,16 +654,106 @@ export default function PlanetExperience({ projects }: { projects: Record<string
         </p>
       )}
 
-      {/* 걷기 모드 들어가기 */}
-      {webgl === 'ok' && !playing && (
+      {/* 날씨: 지금 반영된 날씨를 보여 주고, 시안에서는 눌러서 다른 날씨를 미리 봅니다. */}
+      <div
+        data-planet-weather
+        className={`fixed left-4 top-12 z-10 text-[#FFF8EE] md:left-[5vw] md:top-14 ${
+          playing ? 'hidden md:left-auto md:right-7 md:top-7 md:block' : ''
+        }`}
+      >
         <button
           type="button"
-          onClick={() => changeMode('play')}
-          className="fixed right-4 top-12 flex items-center gap-2 rounded-full bg-[#F2785C] px-4 py-2.5 text-[14px] font-bold text-white shadow-[0_10px_30px_rgba(120,40,30,0.4)] transition-transform hover:scale-105 md:bottom-7 md:right-7 md:top-auto md:px-5 md:py-3 md:text-[15px]"
+          onClick={() => setWeatherOpen((open) => !open)}
+          aria-expanded={weatherOpen}
+          className="flex items-center gap-2 rounded-2xl bg-[#1B1A4A]/60 py-1.5 pl-2.5 pr-3.5 text-left backdrop-blur-sm"
         >
-          행성 걸어 보기
-          <span className="rounded-full bg-white/25 px-2 py-0.5 text-[12px]">
+          <WeatherIcon kind={weather.kind} />
+          <span>
+            <span className="block text-[13px] font-bold leading-tight">
+              {weather.place} {WEATHER_LABEL[weather.kind]}
+              {weather.temperature !== null && ` ${weather.temperature.toFixed(1)}°C`}
+            </span>
+            <span className="block text-[11px] leading-tight opacity-75">
+              {preview !== 'live' ? '시안용 미리보기' : weather.live ? '지금 날씨' : '날씨 받는 중'}
+              {' · '}
+              {WEATHER_SOURCE.name}
+            </span>
+          </span>
+        </button>
+        {weatherOpen && (
+          <div className={`mt-2 w-52 rounded-2xl bg-[#1B1A4A]/85 p-3 backdrop-blur-sm ${playing ? 'md:ml-auto' : ''}`}>
+            <p className="text-[11.5px] font-semibold opacity-75">시안용: 다른 날씨로 보기</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(['live', ...WEATHER_KINDS] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setPreview(option)}
+                  aria-pressed={preview === option}
+                  className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${
+                    preview === option ? 'bg-[#FFD166] text-[#2B2D5B]' : 'bg-[#FFF8EE]/15 text-[#FFF8EE]'
+                  }`}
+                >
+                  {option === 'live' ? '실제 날씨' : WEATHER_LABEL[option]}
+                </button>
+              ))}
+            </div>
+            <a
+              href={WEATHER_SOURCE.url}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2.5 block text-[11px] underline opacity-75"
+            >
+              날씨 자료: {WEATHER_SOURCE.name} (CC BY 4.0)
+            </a>
+          </div>
+        )}
+      </div>
+
+      {/* 걷기 안내. 단추가 아니라 안내이고, 걷는 키를 누르면 바로 걷기가 됩니다. */}
+      {webgl === 'ok' && !playing && !touch && (
+        <p
+          data-planet-hint
+          className="pointer-events-none fixed right-4 top-12 flex items-center gap-2 rounded-full bg-[#1B1A4A]/60 px-3.5 py-2 text-[13px] font-medium text-[#FFF8EE] backdrop-blur-sm md:bottom-7 md:right-7 md:top-auto md:text-[13.5px]"
+        >
+          <span aria-hidden className="flex gap-1">
+            {['W', 'A', 'S', 'D'].map((key) => (
+              <kbd
+                key={key}
+                className="rounded-md bg-[#FFF8EE]/90 px-1.5 py-0.5 font-sans text-[11.5px] font-bold text-[#2B2D5B]"
+              >
+                {key}
+              </kbd>
+            ))}
+          </span>
+          <span>
+            <span className="sr-only">WASD </span>나 방향키를 누르면 행성을 걷습니다
+          </span>
+          <span className="rounded-full bg-[#FFD166] px-2 py-0.5 text-[12px] font-bold text-[#2B2D5B]">
             별 {found}/{STAR_SPOTS.length}
+          </span>
+        </p>
+      )}
+
+      {/* 터치 화면: 둘러보기에도 작은 조이스틱이 떠 있고, 밀면 그 손가락 그대로 걷기가 됩니다. */}
+      {webgl === 'ok' && touch && (
+        <button
+          type="button"
+          data-planet-knob
+          aria-label="조이스틱을 밀어 행성 걷기"
+          tabIndex={playing ? -1 : 0}
+          onPointerDown={startStick}
+          onClick={() => changeMode('play')}
+          className={`fixed right-4 flex touch-none select-none flex-col items-center gap-1.5 transition-opacity duration-200 ${
+            playing ? `opacity-0 ${pad ? '' : 'pointer-events-none'}` : 'opacity-100'
+          }`}
+          style={{ bottom: 'calc(42svh + 2rem)' }}
+        >
+          <span className="relative block h-16 w-16 rounded-full border-2 border-[#FFF8EE]/60 bg-[#1B1A4A]/45">
+            <span className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#FFF8EE]/90" />
+          </span>
+          <span className="rounded-full bg-[#1B1A4A]/60 px-2 py-0.5 text-[11.5px] font-semibold text-[#FFF8EE]">
+            밀어서 걷기 · 별 {found}/{STAR_SPOTS.length}
           </span>
         </button>
       )}
@@ -522,6 +761,14 @@ export default function PlanetExperience({ projects }: { projects: Record<string
       {/* 걷기 모드 조작 */}
       {playing && (
         <>
+          {touch && (
+            <div
+              data-planet-pad
+              aria-hidden
+              className="fixed inset-0 touch-none"
+              onPointerDown={startStick}
+            />
+          )}
           <button
             type="button"
             onClick={() => changeMode('tour')}
@@ -609,24 +856,25 @@ export default function PlanetExperience({ projects }: { projects: Record<string
           {touch ? (
             <>
               <div
-                className="fixed bottom-8 left-8 h-32 w-32 touch-none rounded-full border-2 border-[#FFF8EE]/50 bg-[#1B1A4A]/35"
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  moveStick(e);
-                }}
-                onPointerMove={(e) => {
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) moveStick(e);
-                }}
-                onPointerUp={releaseStick}
-                onPointerCancel={releaseStick}
+                data-planet-stick
+                aria-hidden
+                className={`pointer-events-none fixed h-32 w-32 rounded-full border-2 border-[#FFF8EE]/50 bg-[#1B1A4A]/35 ${
+                  pad ? '' : 'bottom-8 left-8'
+                }`}
+                style={pad ? { left: pad.x - 64, top: pad.y - 64 } : undefined}
               >
                 <div
-                  className="pointer-events-none absolute left-1/2 top-1/2 h-14 w-14 rounded-full bg-[#FFF8EE]/90"
+                  className="absolute left-1/2 top-1/2 h-14 w-14 rounded-full bg-[#FFF8EE]/90"
                   style={{
                     transform: `translate(calc(-50% + ${stick[0] * 36}px), calc(-50% + ${-stick[1] * 36}px))`,
                   }}
                 />
               </div>
+              {!pad && (
+                <p className="pointer-events-none fixed bottom-2 left-4 text-[11.5px] font-medium text-[#FFF8EE]/85">
+                  화면 어디든 밀어서 걷기
+                </p>
+              )}
               <button
                 type="button"
                 onPointerDown={() => {
@@ -638,8 +886,8 @@ export default function PlanetExperience({ projects }: { projects: Record<string
               </button>
             </>
           ) : (
-            <p className="fixed bottom-7 left-1/2 -translate-x-1/2 rounded-full bg-[#1B1A4A]/70 px-5 py-2.5 text-[14px] font-medium text-[#FFF8EE]">
-              방향키나 WASD로 걷기 · 스페이스로 점프 · Esc로 나가기
+            <p className="fixed bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#1B1A4A]/70 px-5 py-2.5 text-[14px] font-medium text-[#FFF8EE]">
+              방향키나 WASD로 걷기 · 스페이스로 점프 · Esc나 스크롤로 둘러보기
             </p>
           )}
         </>

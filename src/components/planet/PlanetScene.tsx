@@ -35,6 +35,7 @@ import {
   type PerspectiveCamera,
   type PointLight,
 } from 'three';
+import type { Weather } from '@/lib/weather';
 import { createDaylight, DAY_LENGTH, sampleDaylight, type Daylight } from './daylight';
 import { createFbm, createRandom } from './noise';
 import {
@@ -66,6 +67,19 @@ import Resident, { type ResidentMotion } from './Resident';
 import { createShared, type SceneShared } from './shared';
 import SiteExtras from './SiteExtras';
 import { Moon, ShootingStar, SkyBackdrop, SkyStars } from './Sky';
+import {
+  addSnowCover,
+  applyWeather,
+  createSnowUniforms,
+  createWeatherLevels,
+  Haze,
+  Lightning,
+  Rain,
+  Snow,
+  stepWeather,
+  type SnowUniforms,
+  type WeatherLevels,
+} from './Weather';
 import {
   angleBetween,
   frameAt,
@@ -105,6 +119,10 @@ export interface PlanetControl {
   onNear: (index: number) => void;
   /** 캐릭터를 이 방향으로 바로 옮깁니다. 동작 확인용이고 한 번 쓰면 비워집니다. */
   warp: Vector3 | null;
+  /** 장면에 반영할 날씨. 화면 쪽이 받아온 값을 넣습니다. */
+  weather: Weather;
+  /** 걷기에서 캐릭터와 가장 가까운 구역. 둘러보기로 돌아올 때 이 구역부터 보여 줍니다. */
+  nearest: number;
 }
 
 interface PlanetSceneProps {
@@ -226,9 +244,12 @@ function buildTerrain(): BufferGeometry {
   return g;
 }
 
-function Terrain() {
+function Terrain({ snow }: { snow: SnowUniforms }) {
   const geometry = useMemo(buildTerrain, []);
-  const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
+  const material = useMemo(
+    () => addSnowCover(new MeshLambertMaterial({ vertexColors: true }), snow),
+    [snow],
+  );
   return <mesh geometry={geometry} material={material} castShadow receiveShadow />;
 }
 
@@ -317,11 +338,15 @@ interface InstancesProps {
   maxScale: number;
   tints?: string[];
   sink?: number;
+  snow: SnowUniforms;
 }
 
-function Instances({ geometry, items, minScale, maxScale, tints, sink = 0.006 }: InstancesProps) {
+function Instances({ geometry, items, minScale, maxScale, tints, sink = 0.006, snow }: InstancesProps) {
   const ref = useRef<InstancedMesh>(null);
-  const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
+  const material = useMemo(
+    () => addSnowCover(new MeshLambertMaterial({ vertexColors: true }), snow),
+    [snow],
+  );
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -351,7 +376,7 @@ function Instances({ geometry, items, minScale, maxScale, tints, sink = 0.006 }:
 const forestFbm = createFbm(53, 2);
 const forest = (d: Vector3) => forestFbm(d.x * 2.4, d.y * 2.4, d.z * 2.4);
 
-function Decor() {
+function Decor({ snow }: { snow: SnowUniforms }) {
   const data = useMemo(() => {
     return {
       trees: scatter(3, 170, (d, h, s) => h > 0.04 && h < 0.16 && s > 1.2 && forest(d) > -0.12),
@@ -377,11 +402,25 @@ function Decor() {
   const leafTints = useMemo(() => ['#FFFFFF', '#F1FFE4', '#E2F7D5', '#FFF6D8'], []);
   return (
     <>
-      <Instances geometry={geo.tree} items={data.trees} minScale={0.85} maxScale={1.55} tints={leafTints} />
-      <Instances geometry={geo.pine} items={data.pines} minScale={0.8} maxScale={1.5} />
-      <Instances geometry={geo.palm} items={data.palms} minScale={0.9} maxScale={1.4} />
-      <Instances geometry={geo.rock} items={data.rocks} minScale={0.6} maxScale={1.7} />
-      <Instances geometry={geo.bush} items={data.bushes} minScale={0.7} maxScale={1.3} tints={leafTints} />
+      <Instances
+        geometry={geo.tree}
+        items={data.trees}
+        minScale={0.85}
+        maxScale={1.55}
+        tints={leafTints}
+        snow={snow}
+      />
+      <Instances geometry={geo.pine} items={data.pines} minScale={0.8} maxScale={1.5} snow={snow} />
+      <Instances geometry={geo.palm} items={data.palms} minScale={0.9} maxScale={1.4} snow={snow} />
+      <Instances geometry={geo.rock} items={data.rocks} minScale={0.6} maxScale={1.7} snow={snow} />
+      <Instances
+        geometry={geo.bush}
+        items={data.bushes}
+        minScale={0.7}
+        maxScale={1.3}
+        tints={leafTints}
+        snow={snow}
+      />
       <Instances
         geometry={geo.flower}
         items={data.flowers}
@@ -389,6 +428,7 @@ function Decor() {
         maxScale={1.4}
         tints={flowerTints}
         sink={0}
+        snow={snow}
       />
     </>
   );
@@ -407,13 +447,13 @@ const BUILDERS: Record<SiteKind, () => Built> = {
   post: buildPost,
 };
 
-function useShared() {
+function useShared(snow: SnowUniforms) {
   return useMemo(
     () => ({
-      solid: new MeshLambertMaterial({ vertexColors: true }),
+      solid: addSnowCover(new MeshLambertMaterial({ vertexColors: true }), snow),
       glow: new MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     }),
-    [],
+    [snow],
   );
 }
 
@@ -651,24 +691,39 @@ const MARKER_HEIGHT: Record<SiteKind, number> = {
 
 /* ------------------------------------------------------------------ 하늘과 움직이는 것 */
 
-function Clouds({ planet, focus }: { planet: RefObject<Group | null>; focus: SceneShared }) {
+const CLOUD_COUNT = 24;
+const CLOUD_FAIR = new Color().setRGB(1, 1, 1);
+const CLOUD_HEAVY = new Color().setRGB(0.46, 0.5, 0.6);
+
+interface CloudsProps {
+  planet: RefObject<Group | null>;
+  focus: SceneShared;
+  weather: WeatherLevels;
+}
+
+/** 구름. 실제 구름 양만큼 떠 있고, 흐릴수록 크고 어두워지며, 바람이 셀수록 빨리 흐릅니다. */
+function Clouds({ planet, focus, weather }: CloudsProps) {
+  const shapes = useMemo(() => [0, 1, 2].map(buildCloud), []);
   const clouds = useMemo(() => {
     const random = createRandom(71);
-    return Array.from({ length: 9 }, (_, i) => {
+    return Array.from({ length: CLOUD_COUNT }, (_, i) => {
       const axis = new Vector3(random() - 0.5, random() * 1.6 + 0.4, random() - 0.5).normalize();
       const start = new Vector3(random() - 0.5, random() - 0.5, random() - 0.5);
       start.addScaledVector(axis, -start.dot(axis)).normalize();
+      const phase = random() * Math.PI * 2;
       return {
         axis,
         start,
         speed: 0.02 + random() * 0.035,
         altitude: 0.9 + random() * 0.35,
         scale: 0.6 + random() * 0.55,
-        phase: random() * Math.PI * 2,
-        geometry: buildCloud(i),
+        phase,
+        angle: phase,
+        show: i < 6 ? 1 : 0,
+        geometry: shapes[i % shapes.length],
       };
     });
-  }, []);
+  }, [shapes]);
   const material = useMemo(
     () => new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.96 }),
     [],
@@ -677,20 +732,29 @@ function Clouds({ planet, focus }: { planet: RefObject<Group | null>; focus: Sce
   const dir = useMemo(() => new Vector3(), []);
   const seen = useMemo(() => new Vector3(), []);
   const size = useMemo(() => new Vector3(), []);
-  useFrame(({ clock }) => {
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const wanted = Math.round(3 + weather.cloud * (CLOUD_COUNT - 3));
+    const drift = 0.6 + weather.wind * 6;
+    const swell = 1 + weather.cloud * 0.4;
+    material.color.copy(CLOUD_FAIR).lerp(CLOUD_HEAVY, weather.gloom * 0.85);
+    if (weather.flash > 0) material.color.lerp(CLOUD_FAIR, weather.flash * 0.7);
     clouds.forEach((cloud, i) => {
       const g = refs.current[i];
       if (!g) return;
-      dir.copy(cloud.start).applyAxisAngle(cloud.axis, cloud.phase + clock.elapsedTime * cloud.speed);
+      cloud.angle += dt * cloud.speed * drift;
+      cloud.show += ((i < wanted ? 1 : 0) - cloud.show) * (1 - Math.exp(-dt * 1.6));
+      dir.copy(cloud.start).applyAxisAngle(cloud.axis, cloud.angle);
       // 가까이 보는 건물 앞을 지나는 구름은 작아지며 비켜서 건물을 가리지 않습니다.
       let clear = 1;
       if (planet.current && focus.zoom > 0.01) {
         seen.copy(dir).applyQuaternion(planet.current.quaternion);
         clear = 1 - focus.zoom * (1 - smoothstep(0.34, 0.7, angleBetween(seen, ANCHOR)));
       }
-      const scale = Math.max(0.0001, cloud.scale * clear);
+      const visible = cloud.show * clear;
+      const scale = Math.max(0.0001, cloud.scale * swell * visible);
       const f = frameAt(dir, cloud.phase);
-      g.visible = clear > 0.02;
+      g.visible = visible > 0.02;
       g.matrix
         .makeBasis(f.right, f.up, f.front)
         .scale(size.set(scale, scale, scale))
@@ -715,7 +779,7 @@ function Clouds({ planet, focus }: { planet: RefObject<Group | null>; focus: Sce
   );
 }
 
-function Windmill({ materials }: { materials: ReturnType<typeof useShared> }) {
+function Windmill({ materials, weather }: { materials: ReturnType<typeof useShared>; weather: WeatherLevels }) {
   const spot = useMemo(
     () => scatter(23, 1, (d, h, s) => h > 0.09 && h < 0.17 && s > 2.2)[0],
     [],
@@ -724,7 +788,8 @@ function Windmill({ materials }: { materials: ReturnType<typeof useShared> }) {
   const blades = useMemo(buildWindmillBlades, []);
   const spin = useRef<Mesh>(null);
   useFrame((_, delta) => {
-    if (spin.current) spin.current.rotation.z -= delta * 1.1;
+    // 날개는 실제 바람 세기만큼 빨리 돕니다.
+    if (spin.current) spin.current.rotation.z -= delta * (0.35 + weather.wind * 5);
   });
   if (!spot) return null;
   return (
@@ -914,7 +979,9 @@ function useAdaptiveQuality(
 const VIEW_UP = new Vector3(0, 1, -0.35);
 
 export default function PlanetScene({ control, activeStop, calm, onSelectStop }: PlanetSceneProps) {
-  const materials = useShared();
+  const snow = useMemo(createSnowUniforms, []);
+  const weather = useMemo(createWeatherLevels, []);
+  const materials = useShared(snow);
   const day = useMemo(createDaylight, []);
   const planet = useRef<Group>(null);
   const resident = useRef<Group>(null);
@@ -993,6 +1060,11 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
       state.time = (state.time + gap * (1 - Math.exp(-dt * 3.2)) + DAY_LENGTH) % DAY_LENGTH;
     }
     sampleDaylight(state.time, day);
+    // 날씨: 받아온 값 쪽으로 조금씩 옮기고, 하늘빛과 조명을 그만큼 흐리게 합니다.
+    weather.detail = ctrl.quality >= 2 ? 0.5 : 1;
+    stepWeather(weather, ctrl.weather, dt, t, ctrl.calm);
+    applyWeather(day, weather);
+    snow.uSnow.value = weather.cover;
     if (hemiLight.current && sunLight.current && rimLight.current) {
       hemiLight.current.color.copy(day.hemiSky);
       hemiLight.current.groundColor.copy(day.hemiGround);
@@ -1123,6 +1195,7 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
     const pop = grow >= 1 ? 1 : 1 + 2.4 * k * k * k + 1.4 * k * k;
     p.scale.setScalar(Math.max(0.001, pop));
     r.scale.setScalar(Math.max(0.001, pop));
+    snow.uPlanetScale.value = Math.max(0.001, pop);
     r.quaternion.setFromRotationMatrix(tmp.basis);
     r.position.copy(tmp.up).multiplyScalar((PLANET_RADIUS + Math.max(height, SEA_LEVEL)) * pop);
 
@@ -1155,6 +1228,7 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
           }
         }
       }
+      if (play) ctrl.nearest = spot;
       lamp.current.position.lerp(LAMP_SPOTS[spot], 1 - Math.exp(-dt * 6));
       lamp.current.intensity = day.lamp * 0.5;
     }
@@ -1209,13 +1283,17 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
       <StarRing shared={shared} />
 
       <group ref={planet}>
-        <Terrain />
+        <Terrain snow={snow} />
         <Ocean />
         <Atmosphere day={day} />
+        <Haze day={day} weather={weather} />
+        <Rain weather={weather} />
+        <Snow weather={weather} />
+        <Lightning weather={weather} planet={planet} anchor={ANCHOR} />
         <pointLight ref={lamp} color="#FFC98A" intensity={0} distance={1.7} decay={2} />
-        <Decor />
-        <Clouds planet={planet} focus={shared} />
-        <Windmill materials={materials} />
+        <Decor snow={snow} />
+        <Clouds planet={planet} focus={shared} weather={weather} />
+        <Windmill materials={materials} weather={weather} />
         <Sailboat materials={materials} />
         <StarPickups control={control} />
         {SITES.map((s, i) => (
