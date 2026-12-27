@@ -1,16 +1,8 @@
-import BlogSection, { HomeBlogPost } from '@/components/home/BlogSection';
-import BubbleModelScene from '@/components/home/BubbleModelScene';
-import ContactSection from '@/components/home/ContactSection';
-import DesignBannerSection from '@/components/home/DesignBannerSection';
-import DevelopmentSection from '@/components/home/DevelopmentSection';
-import HomeHeroSection from '@/components/home/HomeHeroSection';
+import PlanetExperience, {
+  type ProjectBrief,
+} from '@/components/planet/PlanetExperience';
+import { portfolioItems } from '@/content/portfolio';
 import { siteConfig } from '@/lib/seo';
-import { getBlogPosts, getPostExcerpt } from '@/services/notion.api';
-import {
-  getFeaturedCards,
-  getPortfolioCards,
-} from '@/services/portfolio.api';
-import dayjs from 'dayjs';
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -43,81 +35,22 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 60;
-
-/** 홈 블로그 그리드 노출 수 (lg 기준 4×2) */
-const HOME_BLOG_COUNT = 8;
-
-/** 최신 8개 글에만 본문 요약을 붙인다 (글마다 블록 조회 1회, ISR 캐시로 상쇄) */
-async function getHomeBlogPosts(): Promise<HomeBlogPost[]> {
-  const posts = await getBlogPosts();
-
-  const latest = [...posts]
-    .sort((a, b) =>
-      dayjs(
-        b.properties.날짜?.date?.start ?? b.properties.생성일.created_time,
-      ).diff(
-        dayjs(
-          a.properties.날짜?.date?.start ?? a.properties.생성일.created_time,
-        ),
-      ),
-    )
-    .slice(0, HOME_BLOG_COUNT);
-
-  return Promise.all(
-    latest.map(async (page) => ({
-      page,
-      excerpt: await getPostExcerpt(page.id),
-    })),
-  );
-}
-
-export default async function MainPage() {
-  const [homePosts, featuredDev, designCards] = await Promise.all([
-    getHomeBlogPosts(),
-    getFeaturedCards(6),
-    getPortfolioCards('design'),
-  ]);
-
-  return (
-    <div className="relative flex flex-col items-center justify-center overflow-x-hidden overflow-y-hidden text-center">
-      {/* 섹션 0: 인트로 히어로 (h1) */}
-      <section
-        className="relative flex items-center justify-center w-full min-h-screen py-20 pointer-events-auto"
-        aria-label="Intro Section">
-        <HomeHeroSection />
-      </section>
-
-      {/* 섹션 1: 개발 포트폴리오 (coverflow 캐러셀) */}
-      <section
-        className="flex items-center justify-center w-full min-h-screen py-20 pointer-events-auto"
-        aria-label="Development Portfolio Section">
-        <DevelopmentSection cards={featuredDev} />
-      </section>
-
-      {/* 섹션 2: 디자인 포트폴리오: 화면 높이를 차지하지 않는 전폭 띠배너 (흐름 브레이크).
-          섹션 높이가 100vh가 아니어도 BubbleModelScene이 DOM 경계로 섹션을 판정한다 */}
-      <section
-        className="flex items-center justify-center w-full py-16 pointer-events-auto"
-        aria-label="Design Portfolio Section">
-        <DesignBannerSection designPortfolios={designCards} />
-      </section>
-
-      {/* 섹션 3: 블로그 (4×2 그리드 + 본문 요약) */}
-      <section
-        className="flex items-center justify-center w-full min-h-screen py-20"
-        aria-label="Blog Section">
-        <BlogSection posts={homePosts} />
-      </section>
-
-      {/* 섹션 4: Contact */}
-      <section
-        className="relative w-full h-screen pointer-events-auto"
-        aria-label="Contact Section">
-        <ContactSection />
-      </section>
-
-      <BubbleModelScene />
-    </div>
-  );
+/**
+ * 홈. 3D로 그린 작은 행성 하나가 사이트의 입구입니다.
+ * 프로필, 포트폴리오, 블로그는 여기에 그리지 않고 각 페이지로 가는 링크만 둡니다.
+ */
+export default function MainPage() {
+  // 대표 프로젝트와 올릴 건물은 포트폴리오 파일의 planet 값이 정합니다.
+  const projects: Record<string, ProjectBrief> = {};
+  for (const item of portfolioItems) {
+    if (!item.planet || projects[item.planet]) continue;
+    projects[item.planet] = {
+      id: item.id,
+      title: item.title,
+      subtitle: item.subtitle,
+      skills: item.skills.slice(0, 5),
+      metrics: item.metrics.slice(0, 3),
+    };
+  }
+  return <PlanetExperience projects={projects} />;
 }

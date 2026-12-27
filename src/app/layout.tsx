@@ -12,8 +12,6 @@ import {
 import { GoogleTagManager } from '@next/third-parties/google';
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
-import 'swiper/css';
-import 'swiper/css/effect-coverflow';
 
 const GTM_ID = appConfig.analytics.gtmId;
 

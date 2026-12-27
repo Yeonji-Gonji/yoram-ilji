@@ -1,7 +1,9 @@
 'use client';
 
 /**
- * 작은 행성 시안의 화면 쪽. 스크롤과 클릭을 받아 장면(PlanetScene)에 넘기고, 글과 조작 단추를 그립니다.
+ * 홈(작은 행성)의 화면 쪽. 스크롤과 클릭을 받아 장면(PlanetScene)에 넘기고, 글과 조작 단추를 그립니다.
+ *
+ * 다른 페이지(프로필, 포트폴리오, 블로그)는 이 화면 안에 그리지 않고 링크로만 잇습니다.
  *
  * 글은 3D 와 별개로 항상 HTML 로 나가므로 3D 를 그릴 수 없는 브라우저에서도 읽힙니다.
  *
@@ -28,6 +30,7 @@ import {
   type Weather,
   type WeatherKind,
 } from '@/lib/weather';
+import EmailModal from '@/components/common/EmailModal';
 import CharacterPicker from './CharacterPicker';
 import PlanetScene, { type PlanetControl } from './PlanetScene';
 import { DEFAULT_SPECIES, isSpecies, plushCharacter, type Species } from './plush/species';
@@ -48,18 +51,21 @@ interface Stop {
   title: string;
   body?: string;
   project?: ProjectBrief;
-  link?: { href: string; label: string };
+  /** 이 구역에서 이어지는 페이지. 첫 번째가 주된 링크입니다. */
+  links?: { href: string; label: string; external?: boolean }[];
+  /** 편지 쓰기 창을 여는 단추를 둡니다. */
+  mail?: boolean;
 }
+
+/** 행성 밖의 일반 페이지. 홈에서는 링크로만 잇습니다. */
+const PAGE_LINKS = [
+  { href: '/profile', label: '프로필' },
+  { href: '/portfolio', label: '포트폴리오' },
+  { href: '/blog', label: '블로그' },
+];
 
 const STORAGE_KEY = 'codaloft:planet:stars';
 const CHARACTER_KEY = 'codaloft:planet:character';
-const PLACE_NAME: Record<string, string> = {
-  shop: '상점',
-  blocks: '블록 공방',
-  dome: '전시 돔',
-  pool: '수영장',
-};
-
 function buildStops(projects: Record<string, ProjectBrief>): Stop[] {
   return SITES.map((s): Stop => {
     const project = projects[s.id];
@@ -67,11 +73,11 @@ function buildStops(projects: Record<string, ProjectBrief>): Stop[] {
       return {
         site: s.id,
         nav: project.title,
-        eyebrow: `프로젝트 · ${PLACE_NAME[s.id] ?? ''}`,
+        eyebrow: '프로젝트',
         title: project.title,
         body: project.subtitle,
         project,
-        link: { href: `/portfolio/${project.id}`, label: '자세히 보기' },
+        links: [{ href: `/portfolio/${project.id}`, label: '자세히 보기' }],
       };
     }
     switch (s.id) {
@@ -80,34 +86,40 @@ function buildStops(projects: Record<string, ProjectBrief>): Stop[] {
           site: s.id,
           nav: '도착',
           eyebrow: 'CODALOFT',
-          title: '작은 행성에 오신 걸 환영합니다',
-          body: '프론트엔드 개발자 MODAC이 만든 것들을 모아 둔 행성입니다. 스크롤하면 행성이 돌고, 건물을 누르면 그곳으로 갑니다.',
+          title: '프론트엔드 개발자 김준희',
+          body: '시각디자인을 전공하고 프론트엔드 개발자로 전향했습니다. React, Next.js, TypeScript로 만든 프로젝트와 그 과정에서 배운 것들을 이 행성에 모아 두었습니다. 스크롤하면 행성이 돌고, 건물을 누르면 그곳으로 갑니다.',
+          links: [
+            { href: '/portfolio', label: '포트폴리오 보기' },
+            { href: '/blog', label: '블로그 읽기' },
+          ],
         };
       case 'lighthouse':
         return {
           site: s.id,
           nav: '소개',
-          eyebrow: '소개 · 등대',
+          eyebrow: '소개',
           title: '이 행성을 만든 사람',
-          body: '어떤 일을 해 왔고 무엇을 잘하는지 적는 자리입니다. 지금 문구는 시안용 임시 문구입니다.',
-          link: { href: '/profile', label: '프로필 보기' },
+          body: '시각디자인을 전공하고 UI/UX 디자이너로 2년 4개월 일하다 프론트엔드 개발자로 전향했습니다. 지금은 화면 안쪽만 보지 않고 백엔드 API 계약, 배포, 인프라, 기획까지 시스템 전체 구조를 파악한 상태에서 프론트엔드가 맡을 범위를 정하고 그 범위는 끝까지 책임지는 방식으로 일합니다.',
+          links: [{ href: '/profile', label: '프로필 보기' }],
         };
       case 'library':
         return {
           site: s.id,
           nav: '블로그',
-          eyebrow: '블로그 · 도서관',
+          eyebrow: '블로그',
           title: '만들면서 배운 것을 적어 둡니다',
-          body: 'Notion에 쓴 글이 이 도서관에 꽂힙니다. 글은 3D 장면이 아닌 일반 글 페이지로 열립니다.',
-          link: { href: '/blog', label: '글 목록 보기' },
+          body: '프로젝트를 하면서 배운 것과 공부한 내용을 블로그에 기록합니다.',
+          links: [{ href: '/blog', label: '글 목록 보기' }],
         };
       default:
         return {
           site: s.id,
           nav: '연락',
-          eyebrow: '연락 · 우체국',
+          eyebrow: '연락',
           title: '편지를 보내 주세요',
-          body: '함께 만들고 싶은 것이 있다면 이곳에서 메일을 보낼 수 있게 합니다. 지금은 시안이라 폼을 붙이지 않았습니다.',
+          body: '함께 만들고 싶은 것이 있거나 궁금한 점이 있으면 메일을 보내 주세요.',
+          mail: true,
+          links: [{ href: 'https://github.com/Yeonji-Gonji', label: '깃허브', external: true }],
         };
     }
   });
@@ -218,7 +230,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   const [celebrate, setCelebrate] = useState<'none' | 'fireworks' | 'banner'>('none');
   /** 서버가 받아온 실제 날씨. 받기 전과 받지 못했을 때는 기본값(맑음)입니다. */
   const [liveWeather, setLiveWeather] = useState<Weather>(FALLBACK_WEATHER);
-  /** 시안에서 다른 날씨를 미리 보는 선택. live 면 실제 날씨를 그대로 씁니다. */
+  /** 주소에 ?weather= 를 붙여 다른 날씨를 미리 보는 선택. live 면 실제 날씨를 그대로 씁니다. */
   const [preview, setPreview] = useState<'live' | WeatherKind>('live');
   const [weatherOpen, setWeatherOpen] = useState(false);
   /** 터치 조이스틱의 고리를 그릴 자리. 손가락이 닿아 있는 동안에만 값이 있습니다. */
@@ -226,6 +238,9 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   const [character, setCharacter] = useState<Species>(DEFAULT_SPECIES);
   /** 캐릭터 선택 화면. first 는 처음 온 방문자에게 행성보다 먼저 띄운 것이고, change 는 단추로 다시 연 것입니다. */
   const [picker, setPicker] = useState<'closed' | 'first' | 'change'>('closed');
+  const [mailOpen, setMailOpen] = useState(false);
+  /** 좁은 화면에서 접어 두는 페이지 메뉴 */
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const control = useRef<PlanetControl>({
     progress: 0,
@@ -244,7 +259,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     nearest: -1,
     greet: false,
   });
-  /** 선택 화면이 떠 있는 동안에는 걷는 키와 조이스틱을 받지 않습니다. */
+  /** 선택 화면이나 편지 쓰기 창이 떠 있는 동안에는 걷는 키와 조이스틱을 받지 않습니다. */
   const picking = useRef(false);
   const characterButton = useRef<HTMLButtonElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
@@ -282,9 +297,9 @@ export default function PlanetExperience({ projects }: { projects: Record<string
       document.documentElement.style.overflow = 'hidden';
       setPicker('first');
     }
-    document.documentElement.classList.add('planet-lab');
+    document.documentElement.classList.add('planet-home');
     return () => {
-      document.documentElement.classList.remove('planet-lab');
+      document.documentElement.classList.remove('planet-home');
       document.documentElement.style.overflow = '';
       document.body.style.cursor = '';
     };
@@ -360,6 +375,16 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     },
     [character, picker],
   );
+
+  const openMail = useCallback(() => {
+    picking.current = true;
+    setMailOpen(true);
+  }, []);
+
+  const closeMail = useCallback(() => {
+    picking.current = false;
+    setMailOpen(false);
+  }, []);
 
   const resetStars = useCallback(() => {
     const empty = STAR_SPOTS.map(() => false);
@@ -530,11 +555,11 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   return (
     <div data-planet-root className="relative z-[200] text-[#2B2D5B]">
       <style>{`
-        html.planet-lab header,
-        html.planet-lab canvas:not([data-planet-root] canvas),
+        html.planet-home header,
+        html.planet-home canvas:not([data-planet-root] canvas),
         body:has([data-planet-root]) header,
         body:has([data-planet-root]) div.fixed.bg-point { display: none !important; }
-        html.planet-lab body, body:has([data-planet-root]) { background: #2B2A6B; }
+        html.planet-home body, body:has([data-planet-root]) { background: #2B2A6B; }
         @keyframes planet-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
         @keyframes planet-pop { 0% { transform: scale(1.4); } 100% { transform: scale(1); } }
         @keyframes planet-rise { 0% { opacity: 0; transform: translateY(14px) scale(0.94); } 100% { opacity: 1; transform: none; } }
@@ -582,6 +607,8 @@ export default function PlanetExperience({ projects }: { projects: Record<string
         />
       )}
 
+      <EmailModal isOpen={mailOpen} onClose={closeMail} />
+
       {/* 선택 화면이 떠 있는 동안에는 그 뒤의 글과 단추를 감추고 초점과 클릭도 받지 않게 합니다. */}
       <div inert={picker !== 'closed'} className={picker === 'closed' ? undefined : 'opacity-0'}>
         {/* 스크롤 길이를 만드는 빈 칸. 한 칸이 구역 하나입니다. */}
@@ -592,7 +619,8 @@ export default function PlanetExperience({ projects }: { projects: Record<string
         </div>
 
         {/* 구역마다의 글. 화면에는 지금 구역의 글만 보이고, 나머지도 검색엔진과 화면 낭독기가 읽도록 가리지 않습니다. */}
-        <main
+        <div
+          data-planet-stops
           className={`pointer-events-none fixed inset-x-0 bottom-0 flex justify-center px-4 pb-5 transition-opacity duration-300 md:inset-y-0 md:left-[5vw] md:right-auto md:items-center md:px-0 md:pb-0 ${
             playing ? 'opacity-0' : 'opacity-100'
           }`}
@@ -655,15 +683,48 @@ export default function PlanetExperience({ projects }: { projects: Record<string
                       </div>
                     </dl>
                   )}
-                  {stop.link && (
-                    <Link
-                      href={stop.link.href}
-                      tabIndex={shown ? 0 : -1}
-                      className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B] px-4 py-2.5 text-[14px] font-semibold text-[#FFF8EE] transition-transform hover:translate-x-0.5"
-                    >
-                      {stop.link.label}
-                      <span aria-hidden>→</span>
-                    </Link>
+                  {(stop.mail || stop.links) && (
+                    <div className="mt-5 flex flex-wrap gap-2">
+                      {stop.mail && (
+                        <button
+                          type="button"
+                          data-planet-mail
+                          onClick={openMail}
+                          tabIndex={shown ? 0 : -1}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B] px-4 py-2.5 text-[14px] font-semibold text-[#FFF8EE]"
+                        >
+                          이메일 보내기
+                        </button>
+                      )}
+                      {stop.links?.map((link, n) =>
+                        link.external ? (
+                          <a
+                            key={link.href}
+                            href={link.href}
+                            target="_blank"
+                            rel="noreferrer"
+                            tabIndex={shown ? 0 : -1}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B]/10 px-4 py-2.5 text-[14px] font-semibold text-[#2B2D5B]"
+                          >
+                            {link.label}
+                          </a>
+                        ) : (
+                          <Link
+                            key={link.href}
+                            href={link.href}
+                            tabIndex={shown ? 0 : -1}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-[14px] font-semibold transition-transform hover:translate-x-0.5 ${
+                              n === 0 && !stop.mail
+                                ? 'bg-[#2B2D5B] text-[#FFF8EE]'
+                                : 'bg-[#2B2D5B]/10 text-[#2B2D5B]'
+                            }`}
+                          >
+                            {link.label}
+                            <span aria-hidden>→</span>
+                          </Link>
+                        ),
+                      )}
+                    </div>
                   )}
                   {i === 0 && (
                     <p className="mt-5 flex items-center gap-2 text-[13px] font-medium text-[#4A4C78]">
@@ -677,7 +738,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
               );
             })}
           </div>
-        </main>
+        </div>
 
         {/* 구역 이동 단추 */}
         {!playing && (
@@ -718,8 +779,52 @@ export default function PlanetExperience({ projects }: { projects: Record<string
             playing ? '' : 'md:block'
           }`}
         >
-          CODALOFT <span className="ml-2 rounded-full bg-[#FFF8EE]/20 px-2 py-0.5 text-[11px] tracking-normal">시안</span>
+          CODALOFT
         </p>
+
+        {/* 일반 페이지로 가는 메뉴. 넓은 화면에서는 펼쳐 두고 좁은 화면에서는 단추로 접습니다. */}
+        {!playing && (
+          <nav aria-label="사이트 메뉴" data-planet-menu className="fixed right-3 top-2.5 z-10 md:right-6 md:top-5">
+            <ul className="hidden gap-1.5 md:flex">
+              {PAGE_LINKS.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="block rounded-full bg-[#1B1A4A]/60 px-3.5 py-2 text-[13.5px] font-semibold text-[#FFF8EE] backdrop-blur-sm transition-colors hover:bg-[#FFF8EE] hover:text-[#2B2D5B]"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-expanded={menuOpen}
+              aria-controls="planet-page-menu"
+              className="ml-auto block rounded-full bg-[#1B1A4A]/60 px-3.5 py-1.5 text-[13px] font-semibold text-[#FFF8EE] backdrop-blur-sm md:hidden"
+            >
+              메뉴
+            </button>
+            {menuOpen && (
+              <ul
+                id="planet-page-menu"
+                className="mt-2 w-36 rounded-2xl bg-[#1B1A4A]/90 p-1.5 backdrop-blur-sm md:hidden"
+              >
+                {PAGE_LINKS.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      className="block rounded-xl px-3 py-2.5 text-[14px] font-semibold text-[#FFF8EE]"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </nav>
+        )}
 
         {webgl === 'none' && (
           <p className="fixed inset-x-4 top-16 rounded-2xl bg-[#FFF8EE]/95 p-4 text-center text-[14px] md:inset-x-auto md:right-6 md:w-80">
@@ -727,7 +832,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
           </p>
         )}
 
-        {/* 날씨: 지금 반영된 날씨를 보여 주고, 시안에서는 눌러서 다른 날씨를 미리 봅니다. */}
+        {/* 날씨: 지금 반영된 날씨를 보여 주고, 누르면 날씨 자료의 출처를 보여 줍니다. */}
         <div
           data-planet-weather
           className={`fixed left-4 top-12 z-10 text-[#FFF8EE] md:left-[5vw] md:top-14 ${
@@ -747,7 +852,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
                 {weather.temperature !== null && ` ${weather.temperature.toFixed(1)}°C`}
               </span>
               <span className="block text-[11px] leading-tight opacity-75">
-                {preview !== 'live' ? '시안용 미리보기' : weather.live ? '지금 날씨' : '날씨 받는 중'}
+                {preview !== 'live' ? '미리보기' : weather.live ? '지금 날씨' : '날씨 받는 중'}
                 {' · '}
                 {WEATHER_SOURCE.name}
               </span>
@@ -755,22 +860,9 @@ export default function PlanetExperience({ projects }: { projects: Record<string
           </button>
           {weatherOpen && (
             <div className={`mt-2 w-52 rounded-2xl bg-[#1B1A4A]/85 p-3 backdrop-blur-sm ${playing ? 'md:ml-auto' : ''}`}>
-              <p className="text-[11.5px] font-semibold opacity-75">시안용: 다른 날씨로 보기</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {(['live', ...WEATHER_KINDS] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => setPreview(option)}
-                    aria-pressed={preview === option}
-                    className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${
-                      preview === option ? 'bg-[#FFD166] text-[#2B2D5B]' : 'bg-[#FFF8EE]/15 text-[#FFF8EE]'
-                    }`}
-                  >
-                    {option === 'live' ? '실제 날씨' : WEATHER_LABEL[option]}
-                  </button>
-                ))}
-              </div>
+              <p className="text-[12px] leading-relaxed opacity-90">
+                {weather.place}의 지금 날씨를 받아 행성의 하늘과 날씨에 반영합니다.
+              </p>
               <a
                 href={WEATHER_SOURCE.url}
                 target="_blank"
@@ -914,7 +1006,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
                 처음부터 다시 모으기
               </button>
             )}
-            {celebrate !== 'banner' && near >= 0 && stops[near].link && (
+            {celebrate !== 'banner' && near >= 0 && (stops[near].mail || stops[near].links?.[0]) && (
               <aside
                 className={`fixed left-1/2 w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl bg-[#FFF8EE]/95 p-5 shadow-[0_18px_50px_rgba(24,18,80,0.4)] ${
                   touch ? 'top-20' : 'bottom-24'
@@ -929,14 +1021,24 @@ export default function PlanetExperience({ projects }: { projects: Record<string
                     {stops[near].project.metrics[0]}
                   </p>
                 )}
-                {stops[near].link && (
-                  <Link
-                    href={stops[near].link.href}
+                {stops[near].mail ? (
+                  <button
+                    type="button"
+                    onClick={openMail}
                     className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B] px-3.5 py-2 text-[13.5px] font-semibold text-[#FFF8EE]"
                   >
-                    {stops[near].link.label}
-                    <span aria-hidden>→</span>
-                  </Link>
+                    이메일 보내기
+                  </button>
+                ) : (
+                  stops[near].links?.[0] && (
+                    <Link
+                      href={stops[near].links[0].href}
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#2B2D5B] px-3.5 py-2 text-[13.5px] font-semibold text-[#FFF8EE]"
+                    >
+                      {stops[near].links[0].label}
+                      <span aria-hidden>→</span>
+                    </Link>
+                  )
                 )}
               </aside>
             )}

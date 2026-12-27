@@ -24,7 +24,7 @@ type: project-overview
 | 영역 | 스택 |
 | --- | --- |
 | 프레임워크 | Next.js 16 (App Router) · React 19 · TypeScript |
-| UI | HeroUI · Tailwind 4 · react-three-fiber(홈 히어로) |
+| UI | HeroUI · Tailwind 4 · react-three-fiber(홈 3D 행성) |
 | 콘텐츠 | 블로그 = Notion API, 포트폴리오 = `src/content/portfolio/` + `public/portfolio/`, 퀴즈 = `src/data/quiz/*.json` |
 | 계측 | GTM · GA4(조회수는 GA4 Data API) · Search Console |
 | 테스트·CI | vitest, GitHub Actions(lint → tsc → test) |
