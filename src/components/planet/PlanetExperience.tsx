@@ -133,6 +133,8 @@ export default function PlanetExperience({ projects }: { projects: Record<string
   const [stick, setStick] = useState<[number, number]>([0, 0]);
   const [near, setNear] = useState(-1);
   const [calm, setCalm] = useState(false);
+  /** 별 조각을 다 모은 뒤의 단계. 불꽃이 먼저 터지고(fireworks) 조금 뒤에 알림이 뜹니다(banner). */
+  const [celebrate, setCelebrate] = useState<'none' | 'fireworks' | 'banner'>('none');
 
   const control = useRef<PlanetControl>({
     progress: 0,
@@ -148,6 +150,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     warp: null,
   });
   const spacer = useRef<HTMLDivElement>(null);
+  const celebrateTimer = useRef<number | undefined>(undefined);
   const keys = useRef(new Set<string>());
 
   // 처음 한 번: 3D 가능 여부, 저장된 별 조각, 기존 사이트의 머리말 숨김
@@ -184,7 +187,29 @@ export default function PlanetExperience({ projects }: { projects: Record<string
         }
         return next;
       });
+      // 장면이 이미 기록을 바꿔 둔 뒤에 부릅니다. 마지막 조각이면 불꽃이 먼저 터진 뒤에 알림을 띄웁니다.
+      if (control.current.collected.every(Boolean)) {
+        setCelebrate('fireworks');
+        window.clearTimeout(celebrateTimer.current);
+        celebrateTimer.current = window.setTimeout(() => {
+          const done = control.current.mode === 'play' && control.current.collected.every(Boolean);
+          setCelebrate(done ? 'banner' : 'none');
+        }, 1700);
+      }
     };
+    return () => window.clearTimeout(celebrateTimer.current);
+  }, []);
+
+  const resetStars = useCallback(() => {
+    const empty = STAR_SPOTS.map(() => false);
+    control.current.collected = empty;
+    setCollected(empty);
+    setCelebrate('none');
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // 저장이 막힌 브라우저에서는 지울 기록도 없습니다.
+    }
   }, []);
 
   // 스크롤 위치를 둘러보기 위치로 바꿉니다.
@@ -217,6 +242,7 @@ export default function PlanetExperience({ projects }: { projects: Record<string
     keys.current.clear();
     setStick([0, 0]);
     document.documentElement.style.overflow = next === 'play' ? 'hidden' : '';
+    if (next === 'tour') setCelebrate('none');
     setMode(next);
   }, []);
 
@@ -301,6 +327,8 @@ export default function PlanetExperience({ projects }: { projects: Record<string
         body:has([data-planet-root]) div.fixed.bg-point { display: none !important; }
         html.planet-lab body, body:has([data-planet-root]) { background: #2B2A6B; }
         @keyframes planet-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
+        @keyframes planet-pop { 0% { transform: scale(1.4); } 100% { transform: scale(1); } }
+        @keyframes planet-rise { 0% { opacity: 0; transform: translateY(14px) scale(0.94); } 100% { opacity: 1; transform: none; } }
         @media (prefers-reduced-motion: reduce) {
           [data-planet-root] * { animation: none !important; transition-duration: 0.01ms !important; }
         }
@@ -500,10 +528,58 @@ export default function PlanetExperience({ projects }: { projects: Record<string
           >
             ← 둘러보기로
           </button>
-          <p className="fixed left-1/2 top-4 -translate-x-1/2 rounded-full bg-[#1B1A4A]/70 px-4 py-2.5 text-[14px] font-bold text-[#FFD166] md:top-7">
+          <p
+            key={found}
+            className="fixed left-1/2 top-4 -translate-x-1/2 rounded-full bg-[#1B1A4A]/70 px-4 py-2.5 text-[14px] font-bold text-[#FFD166] md:top-7"
+            style={{ animation: 'planet-pop 0.45s ease-out' }}
+          >
             별 조각 {found} / {STAR_SPOTS.length}
           </p>
-          {near >= 0 && stops[near].link && (
+          {celebrate === 'banner' && (
+            <div
+              role="status"
+              className="fixed left-1/2 top-20 w-[min(23rem,calc(100vw-2rem))] -translate-x-1/2 md:top-24"
+            >
+              <div
+                className="rounded-3xl bg-[#FFF8EE]/95 p-5 text-center shadow-[0_18px_50px_rgba(24,18,80,0.4)]"
+                style={{ animation: 'planet-rise 0.5s ease-out' }}
+              >
+                <p className="text-[12.5px] font-semibold tracking-[0.08em] text-[#D65B45]">
+                  별 조각 {STAR_SPOTS.length} / {STAR_SPOTS.length}
+                </p>
+                <p className="mt-1 text-[20px] font-bold leading-snug">별 조각을 모두 모았습니다</p>
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#4A4C78]">
+                  행성 둘레에 별 고리가 생겼습니다. 둘러보기로 돌아가면 멀리서 볼 수 있습니다.
+                </p>
+                <div className="mt-3.5 flex justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCelebrate('none')}
+                    className="rounded-full bg-[#2B2D5B] px-4 py-2 text-[13.5px] font-semibold text-[#FFF8EE]"
+                  >
+                    계속 걷기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetStars}
+                    className="rounded-full bg-[#2B2D5B]/10 px-4 py-2 text-[13.5px] font-semibold text-[#2B2D5B]"
+                  >
+                    처음부터 다시 모으기
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          {celebrate === 'none' && found === STAR_SPOTS.length && (
+            <button
+              type="button"
+              onClick={resetStars}
+              className="fixed left-1/2 top-16 -translate-x-1/2 rounded-full bg-[#1B1A4A]/55 px-3 py-1.5 text-[12.5px] font-medium text-[#FFF8EE] md:top-[4.75rem]"
+            >
+              처음부터 다시 모으기
+            </button>
+          )}
+          {celebrate !== 'banner' && near >= 0 && stops[near].link && (
             <aside
               className={`fixed left-1/2 w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 rounded-3xl bg-[#FFF8EE]/95 p-5 shadow-[0_18px_50px_rgba(24,18,80,0.4)] ${
                 touch ? 'top-20' : 'bottom-24'

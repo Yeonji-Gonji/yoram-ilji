@@ -23,6 +23,7 @@ import {
   MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
+  OctahedronGeometry,
   Quaternion,
   ShaderMaterial,
   Vector3,
@@ -49,6 +50,7 @@ import {
   buildPine,
   buildPool,
   buildPost,
+  buildPuff,
   buildRock,
   buildRocketShip,
   buildRoundTree,
@@ -59,7 +61,9 @@ import {
   buildWindmillTower,
   type Built,
 } from './kit';
+import { Fireworks, StarRing } from './Celebration';
 import Resident, { type ResidentMotion } from './Resident';
+import { createShared, type SceneShared } from './shared';
 import SiteExtras from './SiteExtras';
 import { Moon, ShootingStar, SkyBackdrop, SkyStars } from './Sky';
 import {
@@ -457,12 +461,23 @@ function LighthouseBeam({ day }: { day: Daylight }) {
   );
 }
 
+const PUFFS = Array.from({ length: 10 }, (_, i) => ({
+  angle: (i / 10) * Math.PI * 2 + (i % 2) * 0.35,
+  delay: i * 0.04,
+  size: 0.75 + (i % 3) * 0.3,
+}));
+/** 발사한 뒤 착지 먼지가 일기 시작하는 시각(초) */
+const LANDING_AT = 4.3;
+
 /** 누르면 날아올랐다 돌아오는 로켓 */
 function RocketShip({ materials }: { materials: ReturnType<typeof useShared> }) {
   const built = useMemo(buildRocketShip, []);
+  const puff = useMemo(buildPuff, []);
   const ship = useRef<Group>(null);
   const flame = useRef<Mesh>(null);
+  const puffs = useRef<Array<Mesh | null>>([]);
   const launchedAt = useRef(-1);
+  const smokeFrom = useRef(-100);
   const flameGeo = useMemo(() => {
     const g = new ConeGeometry(0.05, 0.22, 8);
     g.rotateX(Math.PI);
@@ -478,7 +493,10 @@ function RocketShip({ materials }: { materials: ReturnType<typeof useShared> }) 
     const t = clock.elapsedTime;
     let lift = 0;
     let burn = 0;
-    if (launchedAt.current === -2) launchedAt.current = t;
+    if (launchedAt.current === -2) {
+      launchedAt.current = t;
+      smokeFrom.current = t;
+    }
     if (launchedAt.current >= 0) {
       const p = (t - launchedAt.current) / 5.2;
       if (p >= 1) launchedAt.current = -1;
@@ -497,20 +515,50 @@ function RocketShip({ materials }: { materials: ReturnType<typeof useShared> }) 
     ship.current.position.x = Math.sin(t * 40) * 0.0025 * burn;
     flame.current.visible = burn > 0;
     flame.current.scale.set(1, burn * (0.8 + Math.sin(t * 50) * 0.2), 1);
+
+    // 연기: 뜰 때 한 번, 내려앉을 때 한 번 발사대 둘레로 퍼졌다 사라집니다.
+    const since = t - smokeFrom.current;
+    puffs.current.forEach((mesh, i) => {
+      if (!mesh) return;
+      let u = (since - PUFFS[i].delay) / 1.5;
+      if (u <= 0 || u >= 1) u = (since - LANDING_AT - PUFFS[i].delay) / 1.2;
+      if (u <= 0 || u >= 1) {
+        mesh.visible = false;
+        return;
+      }
+      const out = 1 - (1 - u) * (1 - u);
+      const reach = 0.05 + out * 0.21;
+      mesh.visible = true;
+      mesh.position.set(Math.cos(PUFFS[i].angle) * reach, 0.07 + out * 0.07, Math.sin(PUFFS[i].angle) * reach);
+      mesh.scale.setScalar(Math.max(0.001, Math.pow(Math.sin(Math.PI * u), 0.7) * PUFFS[i].size));
+    });
   });
   return (
-    <group
-      ref={ship}
-      position={[0, 0.05, 0]}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (launchedAt.current === -1) launchedAt.current = -2;
-      }}
-    >
-      <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />
-      {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
-      <mesh ref={flame} geometry={flameGeo} material={flameMat} position={[0, 0.09, 0]} visible={false} />
-    </group>
+    <>
+      <group
+        ref={ship}
+        position={[0, 0.05, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (launchedAt.current === -1) launchedAt.current = -2;
+        }}
+      >
+        <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />
+        {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
+        <mesh ref={flame} geometry={flameGeo} material={flameMat} position={[0, 0.09, 0]} visible={false} />
+      </group>
+      {PUFFS.map((_, i) => (
+        <mesh
+          key={i}
+          ref={(mesh) => {
+            puffs.current[i] = mesh;
+          }}
+          geometry={puff}
+          material={materials.solid}
+          visible={false}
+        />
+      ))}
+    </>
   );
 }
 
@@ -601,12 +649,7 @@ const MARKER_HEIGHT: Record<SiteKind, number> = {
 
 /* ------------------------------------------------------------------ 하늘과 움직이는 것 */
 
-/** 장면 전체가 함께 보는 값. 지금 카메라가 건물에 얼마나 다가가 있는지(0 이면 멀리, 1 이면 가까이) */
-interface Focus {
-  zoom: number;
-}
-
-function Clouds({ planet, focus }: { planet: RefObject<Group | null>; focus: Focus }) {
+function Clouds({ planet, focus }: { planet: RefObject<Group | null>; focus: SceneShared }) {
   const clouds = useMemo(() => {
     const random = createRandom(71);
     return Array.from({ length: 9 }, (_, i) => {
@@ -721,31 +764,72 @@ function Sailboat({ materials }: { materials: ReturnType<typeof useShared> }) {
   );
 }
 
+const SPARKS = 10;
+
 function StarPickups({ control }: { control: RefObject<PlanetControl> }) {
   const geometry = useMemo(buildStar, []);
+  const sparkGeometry = useMemo(() => new OctahedronGeometry(0.016, 0), []);
   const material = useMemo(() => new MeshBasicMaterial({ color: '#FFE27A', toneMapped: false }), []);
   const refs = useRef<Array<Object3D | null>>([]);
+  const sparks = useRef<Array<Mesh | null>>([]);
   const bases = useMemo(
     () => STAR_SPOTS.map((d) => ({ dir: d, frame: frameAt(d), radius: surfaceRadius(d) + 0.17 })),
     [],
   );
+  const burst = useMemo(() => ({ index: -1, start: 0, seen: null as boolean[] | null }), []);
   const scale = useMemo(() => new Vector3(), []);
   useFrame(({ clock }) => {
     const collected = control.current?.collected ?? [];
+    const now = clock.elapsedTime;
+    // 방금 모은 별 조각을 찾습니다. 저장된 기록을 불러온 것은 반짝이지 않습니다.
+    if (!burst.seen) burst.seen = bases.map((_, i) => Boolean(collected[i]));
+    for (let i = 0; i < bases.length; i++) {
+      const has = Boolean(collected[i]);
+      if (has && !burst.seen[i]) {
+        burst.index = i;
+        burst.start = now;
+      }
+      burst.seen[i] = has;
+    }
+    const u = burst.index >= 0 ? (now - burst.start) / 0.7 : 1;
+    if (u >= 1) burst.index = -1;
+
     bases.forEach((base, i) => {
       const o = refs.current[i];
       if (!o) return;
-      o.visible = !collected[i];
+      const popping = i === burst.index;
+      o.visible = !collected[i] || popping;
       if (!o.visible) return;
-      const t = clock.elapsedTime * 1.6 + i;
+      const t = now * 1.6 + i + (popping ? u * 12 : 0);
       const front = base.frame.front.clone().applyAxisAngle(base.frame.up, t);
       const right = new Vector3().crossVectors(base.frame.up, front);
-      const s = 1 + Math.sin(t * 1.7) * 0.08;
+      // 모으는 순간에는 커지며 솟았다가 사라집니다.
+      const s = popping ? Math.max(0.001, (1 + u * 1.5) * (1 - u * u)) : 1 + Math.sin(t * 1.7) * 0.08;
+      const lift = popping ? u * 0.16 : Math.sin(t) * 0.02;
       o.matrix
         .makeBasis(right, base.frame.up, front)
         .scale(scale.set(s, s, s))
-        .setPosition(base.dir.clone().multiplyScalar(base.radius + Math.sin(t) * 0.02));
+        .setPosition(base.dir.clone().multiplyScalar(base.radius + lift));
       o.matrixWorldNeedsUpdate = true;
+    });
+
+    sparks.current.forEach((mesh, j) => {
+      if (!mesh) return;
+      if (burst.index < 0) {
+        mesh.visible = false;
+        return;
+      }
+      const base = bases[burst.index];
+      const a = (j / SPARKS) * Math.PI * 2;
+      const out = 1 - (1 - u) * (1 - u);
+      mesh.visible = true;
+      mesh.position
+        .copy(base.dir)
+        .multiplyScalar(base.radius + 0.03 + out * (j % 2 ? 0.2 : 0.1))
+        .addScaledVector(base.frame.right, Math.cos(a) * out * 0.24)
+        .addScaledVector(base.frame.front, Math.sin(a) * out * 0.24);
+      mesh.scale.setScalar(Math.max(0.001, (1 - u) * (j % 2 ? 1 : 1.6)));
+      mesh.rotation.set(now * 5, now * 3 + j, 0);
     });
   });
   return (
@@ -759,6 +843,17 @@ function StarPickups({ control }: { control: RefObject<PlanetControl> }) {
           geometry={geometry}
           material={material}
           matrixAutoUpdate={false}
+        />
+      ))}
+      {Array.from({ length: SPARKS }, (_, j) => (
+        <mesh
+          key={`spark-${j}`}
+          ref={(mesh) => {
+            sparks.current[j] = mesh;
+          }}
+          geometry={sparkGeometry}
+          material={material}
+          visible={false}
         />
       ))}
     </>
@@ -796,7 +891,7 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
     }),
     [],
   );
-  const focus = useMemo<Focus>(() => ({ zoom: 0 }), []);
+  const shared = useMemo(createShared, []);
 
   const tmp = useMemo(
     () => ({
@@ -938,9 +1033,15 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
           ctrl.collected[i] = true;
           ctrl.onCollect(i);
           motion.current.hopStart = t;
+          // 마지막 조각이면 불꽃을 터뜨리고 캐릭터가 손을 흔듭니다.
+          if (ctrl.collected.every(Boolean)) {
+            shared.celebrateAt = t;
+            motion.current.waveStart = t + 0.5;
+          }
         }
       }
     }
+    shared.complete = ctrl.collected.length > 0 && ctrl.collected.every(Boolean);
 
     if (!play && state.near !== -1) {
       state.near = -1;
@@ -977,7 +1078,7 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
 
     // 카메라
     const zoom = play ? 1 : STOP_ZOOM[i0] + (STOP_ZOOM[i0 + 1] - STOP_ZOOM[i0]) * frac;
-    focus.zoom = zoom;
+    shared.zoom = zoom;
     const surface = PLANET_RADIUS + SITE_HEIGHT;
     const portrait = size.width < size.height;
     if (play) {
@@ -1054,6 +1155,8 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
       <SkyStars day={day} />
       <ShootingStar day={day} calm={calm} />
       <Moon day={day} />
+      <Fireworks shared={shared} />
+      <StarRing shared={shared} />
 
       <group ref={planet}>
         <Terrain />
@@ -1061,7 +1164,7 @@ export default function PlanetScene({ control, activeStop, calm, onSelectStop }:
         <Atmosphere day={day} />
         <pointLight ref={lamp} color="#FFC98A" intensity={0} distance={1.7} decay={2} />
         <Decor />
-        <Clouds planet={planet} focus={focus} />
+        <Clouds planet={planet} focus={shared} />
         <Windmill materials={materials} />
         <Sailboat materials={materials} />
         <StarPickups control={control} />

@@ -826,3 +826,10 @@ export function buildGull(): BufferGeometry {
   k.add(box(0.006, 0.006, 0.026), '#E9E2F5', { at: [0, -0.002, 0] });
   return k.build();
 }
+
+/** 로켓이 뜨고 내릴 때 피어나는 연기 한 덩이 */
+export function buildPuff(): BufferGeometry {
+  const k = new Kit();
+  k.addFaces(ball(0.036, 1), ['#FFFFFF', '#F1ECF8', '#E3DCF0'], (f) => (f * 7) % 3);
+  return k.build();
+}
