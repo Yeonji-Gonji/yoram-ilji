@@ -12,20 +12,12 @@ export const metadata: Metadata = {
   alternates: { canonical: '/lab/planet' },
 };
 
-/** 건물 자리와 그 자리에 올릴 프로젝트. 시안용으로 임시로 고른 네 건입니다. */
-const FEATURED: Record<string, string> = {
-  shop: 'voidx-payment',
-  blocks: 'voidx-addon-sdk',
-  dome: 'booth-3d-webapp',
-  pool: 'oneul-swim',
-};
-
 export default function PlanetLabPage() {
+  // 대표 프로젝트와 올릴 건물은 포트폴리오 파일의 planet 값이 정합니다.
   const projects: Record<string, ProjectBrief> = {};
-  for (const [site, id] of Object.entries(FEATURED)) {
-    const item = portfolioItems.find((p) => p.id === id);
-    if (!item) continue;
-    projects[site] = {
+  for (const item of portfolioItems) {
+    if (!item.planet || projects[item.planet]) continue;
+    projects[item.planet] = {
       id: item.id,
       title: item.title,
       subtitle: item.subtitle,

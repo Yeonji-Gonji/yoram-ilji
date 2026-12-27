@@ -37,6 +37,7 @@ const item: PortfolioItem = {
   "coverHeight": 900,
   "color": "#6b6864",
   "featured": false,
+  "planet": "pool",
   "github": "https://github.com/Yeonji-Gonji/oneul-swim-frontend",
   "live": "https://swim.codaloft.com",
   "blocks": [

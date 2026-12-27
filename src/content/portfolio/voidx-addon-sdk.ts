@@ -37,6 +37,7 @@ const item: PortfolioItem = {
   "coverHeight": 900,
   "color": "#6b6864",
   "featured": true,
+  "planet": "blocks",
   "live": "https://demo-fashion.voidx.ai",
   "blocks": [
     {

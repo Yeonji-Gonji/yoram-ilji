@@ -33,6 +33,7 @@ const item: PortfolioItem = {
   "coverHeight": 1067,
   "color": "#6b6864",
   "featured": true,
+  "planet": "shop",
   "blocks": [
     {
       "type": "callout",
