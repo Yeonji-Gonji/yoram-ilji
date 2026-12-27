@@ -29,7 +29,7 @@ const item: PortfolioItem = {
     "PR마다 실제 브라우저 스모크",
     "카페24 무료앱 출시 후 유료앱 심사 통과 (7일 무료 체험 · 인앱 정기결제)",
     "번들 gzip 196KB · 스프라이트 245KB에서 8.4KB",
-    "데모 demo-fashion.voidx.ai"
+    "패션 쇼핑몰 데모 사이트 운영"
   ],
   "thumbnail": "/portfolio/voidx-addon-sdk/cover.webp",
   "coverImage": "/portfolio/voidx-addon-sdk/cover.webp",
@@ -591,7 +591,7 @@ const item: PortfolioItem = {
               "text": ": "
             },
             {
-              "text": "demo-fashion.voidx.ai",
+              "text": "패션 쇼핑몰 데모 사이트",
               "href": "https://demo-fashion.voidx.ai"
             }
           ]

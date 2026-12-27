@@ -16,8 +16,8 @@ const publicDir = path.resolve(import.meta.dirname, '../../../public');
 const EM_DASH = '\u2014';
 
 describe('포트폴리오 정본 데이터', () => {
-  it('발행 케이스 16건이 모두 로드되고 slug 가 유일하다', () => {
-    expect(portfolioItems).toHaveLength(16);
+  it('발행 케이스 17건이 모두 로드되고 slug 가 유일하다', () => {
+    expect(portfolioItems).toHaveLength(17);
     const slugs = portfolioItems.map((item) => item.id);
     expect(new Set(slugs).size).toBe(slugs.length);
     expect(slugs.every((slug) => /^[a-z0-9-]+$/.test(slug))).toBe(true);

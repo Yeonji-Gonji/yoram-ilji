@@ -2,6 +2,7 @@ import type { PortfolioItem } from '@/types/portfolio.type';
 import voidxPayment from './voidx-payment';
 import voidxMainWeb from './voidx-main-web';
 import voidxAddonSdk from './voidx-addon-sdk';
+import aiSearchVisibilityDashboard from './ai-search-visibility-dashboard';
 import booth3dWebapp from './booth-3d-webapp';
 import kmaLms from './kma-lms';
 import manil from './manil';
@@ -24,6 +25,7 @@ export const portfolioItems: PortfolioItem[] = [
   voidxPayment,
   voidxMainWeb,
   voidxAddonSdk,
+  aiSearchVisibilityDashboard,
   booth3dWebapp,
   kmaLms,
   manil,
